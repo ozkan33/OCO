@@ -4,7 +4,7 @@ import { getUserFromToken } from '../../../../lib/apiAuth';
 
 // GET /api/stores
 //   ?chain=CubFoods           — lookup stores by chain name (any authenticated user)
-//   ?all=1&q=...&page=1&pageSize=50
+//   ?all=1&q=...&state=MN,WI&chain=...&page=1&pageSize=50
 //                             — admin-only paginated listing (used by /admin/stores)
 export async function GET(request: Request) {
   try {
@@ -28,6 +28,13 @@ export async function GET(request: Request) {
       let query = supabaseAdmin
         .from('chain_stores')
         .select('id, chain_name, store_name, address, city, state, zipcode', { count: 'exact' });
+
+      const states = (searchParams.get('state') || '')
+        .split(',')
+        .map((v) => v.trim().toUpperCase())
+        .filter((v) => /^[A-Z]{2}$/.test(v));
+      if (states.length) query = query.in('state', states);
+      if (chain) query = query.ilike('chain_name', chain.replace(/[%_]/g, (m) => `\\${m}`));
 
       if (q) {
         const safe = q.replace(/[%_]/g, (m) => `\\${m}`);

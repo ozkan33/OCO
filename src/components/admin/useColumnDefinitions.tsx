@@ -3,15 +3,57 @@ import React from 'react';
 import { type Column, type SortColumn, type RenderEditCellProps } from 'react-data-grid';
 import { FaSort, FaSortUp, FaSortDown, FaRegCommentDots } from 'react-icons/fa';
 import Select, { components } from 'react-select';
-import { format } from 'date-fns';
+import { format, differenceInCalendarDays } from 'date-fns';
 import { toast } from 'sonner';
 import EditableColumnHeader from './EditableColumnHeader';
+import BrandAvatar from './BrandAvatar';
 import { productStatusOptions, statusIcons, priorityOptions, contactOptions } from './constants';
 import type { PickerState } from './types';
 import { matchChain, strictKey, suggestAlternative } from './chainNameUtils';
 
 interface Row { id: number | string; name?: string; isAddRow?: boolean; [key: string]: any; }
 type MyColumn = Column<Row> & { locked?: boolean; isDefault?: boolean };
+
+const EmptyCell = () => <span className="text-slate-300">{'—'}</span>;
+
+// 0 is the new-row default, never a real shelf price, so it renders as empty.
+function RetailPriceCell({ value }: { value: unknown }) {
+  const num = typeof value === 'string' ? parseFloat(value) : typeof value === 'number' ? value : NaN;
+  if (!num || isNaN(num)) return <EmptyCell />;
+  return <>{`$${num.toFixed(2)}`}</>;
+}
+
+function reviewCountdown(date: Date): { label: string; className: string } | null {
+  if (isNaN(date.getTime())) return null;
+  const days = differenceInCalendarDays(date, new Date());
+  if (days === 0) return { label: 'today', className: 'text-amber-600' };
+  if (days > 0) return { label: `in ${days}d`, className: days <= 14 ? 'text-amber-600' : 'text-slate-400' };
+  return { label: `${-days}d ago`, className: 'text-slate-400' };
+}
+
+function CategoryReviewCell({ value }: { value: unknown }) {
+  const date = value ? new Date(String(value)) : null;
+  const valid = date && !isNaN(date.getTime());
+  const countdown = valid ? reviewCountdown(date) : null;
+  return (
+    <div className="flex items-center gap-1.5 w-full cursor-pointer">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={valid ? '#64748b' : '#cbd5e1'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+        <line x1="16" y1="2" x2="16" y2="6" />
+        <line x1="8" y1="2" x2="8" y2="6" />
+        <line x1="3" y1="10" x2="21" y2="10" />
+      </svg>
+      {valid ? (
+        <>
+          <span className="text-[13px] text-slate-700">{format(date, 'MM/dd/yyyy')}</span>
+          {countdown && <span className={`text-[11px] ${countdown.className}`}>{countdown.label}</span>}
+        </>
+      ) : (
+        <EmptyCell />
+      )}
+    </div>
+  );
+}
 
 // Extracted from renderEditCell so React Hooks (useRef) live in a real
 // component, not an inline arrow. Validation runs on commit (blur/Enter):
@@ -162,14 +204,7 @@ export function useColumnDefinitions({
     },
     {
       key: 'retail_price', name: 'Retail Price', editable: true, sortable: true, isDefault: true,
-      renderCell: ({ row }) => {
-        const value = row['retail_price'];
-        if (value === undefined || value === null || value === '') {
-          return '';
-        }
-        const numValue = typeof value === 'string' ? parseFloat(value) : value;
-        return isNaN(numValue) ? '' : `$${numValue.toFixed(2)}`;
-      },
+      renderCell: ({ row }) => <RetailPriceCell value={row['retail_price']} />,
       renderEditCell: ({ row, column, onRowChange }) => (
         <div className="relative w-full h-full">
           <span className="absolute left-2 top-1/2 transform -translate-y-1/2 text-slate-500 z-10">$</span>
@@ -193,23 +228,8 @@ export function useColumnDefinitions({
     },
     // CategoryReviewDate column
     {
-      key: 'category_review_date', name: 'CategoryReviewDate', editable: false, sortable: true, isDefault: true,
-      renderCell: ({ row }) => {
-        const value = row['category_review_date'];
-        return (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', width: '100%' }}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={value ? '#64748b' : '#cbd5e1'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-              <line x1="16" y1="2" x2="16" y2="6" />
-              <line x1="8" y1="2" x2="8" y2="6" />
-              <line x1="3" y1="10" x2="21" y2="10" />
-            </svg>
-            <span style={{ fontSize: 13, color: value ? '#334155' : '#94a3b8' }}>
-              {value ? format(new Date(value), 'MM/dd/yyyy') : '\u2014'}
-            </span>
-          </div>
-        );
-      },
+      key: 'category_review_date', name: 'Category Review', editable: false, sortable: true, isDefault: true,
+      renderCell: ({ row }) => <CategoryReviewCell value={row['category_review_date']} />,
     },
     {
       key: 'buyer', name: 'Buyer', editable: true, sortable: true, isDefault: true, renderEditCell: ({ row, column, onRowChange }) => (
@@ -368,7 +388,7 @@ export function useColumnDefinitions({
     if (!selected) return <span className="text-slate-300 text-xs">—</span>;
     return (
       <div
-        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium"
+        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium leading-none"
         style={{ background: selected.bg, color: selected.color }}
       >
         <span className="w-1.5 h-1.5 rounded-full" style={{ background: selected.color, opacity: 0.7 }} />
@@ -573,18 +593,17 @@ export function useColumnDefinitions({
         renderEditCell: (props: RenderEditCellProps<Row>) => <ProductStatusDropdownEditCell {...props} />,
       };
     }
+    if (col.key === 'category_review_date') {
+      return {
+        ...col,
+        renderCell: ({ row }: { row: Row }) => <CategoryReviewCell value={row['category_review_date']} />,
+      };
+    }
     if (col.key === 'retail_price') {
       return {
         ...col,
         editable: true,
-        renderCell: ({ row }: { row: Row }) => {
-          const value = row['retail_price'];
-          if (value === undefined || value === null || value === '') {
-            return '';
-          }
-          const numValue = typeof value === 'string' ? parseFloat(value) : value;
-          return isNaN(numValue) ? '' : `$${numValue.toFixed(2)}`;
-        },
+        renderCell: ({ row }: { row: Row }) => <RetailPriceCell value={row['retail_price']} />,
         renderEditCell: ({ row, column, onRowChange }: RenderEditCellProps<Row>) => (
           <div className="relative w-full h-full">
             <span className="absolute left-2 top-1/2 transform -translate-y-1/2 text-slate-500 z-10">$</span>
@@ -869,7 +888,8 @@ export function useColumnDefinitions({
               >
                 <svg className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
               </button>
-              <span style={{ fontWeight: isExpanded ? 600 : 400 }}>{props.row.name}</span>
+              {props.row.name && <BrandAvatar name={String(props.row.name)} size={22} />}
+              <span className="truncate" style={{ fontWeight: isExpanded ? 600 : 500 }}>{props.row.name}</span>
             </div>
           );
         }
@@ -900,9 +920,13 @@ export function useColumnDefinitions({
   function PriorityLabel({ value }: { value: string }) {
     const selected = priorityOptions.find(opt => opt.value === value);
     if (!selected) return <span className="text-slate-300 text-xs">—</span>;
+    // Medium is the default on nearly every row; keep it quiet so High stands out.
+    if (selected.value === 'Medium') {
+      return <span className="inline-flex items-center gap-1.5 text-[12px] text-slate-500"><span className="h-1.5 w-1.5 rounded-full bg-slate-300" />Medium</span>;
+    }
     return (
       <div
-        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium"
+        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium leading-none"
         style={{ background: selected.bg, color: selected.color }}
       >
         <span className="w-1.5 h-1.5 rounded-full" style={{ background: selected.color, opacity: 0.7 }} />

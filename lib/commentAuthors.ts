@@ -12,7 +12,7 @@ export interface AuthorInfo {
   roleLabel: string | null;
 }
 
-function capitalizeEmailPrefix(email: string | null | undefined): string {
+export function capitalizeEmailPrefix(email: string | null | undefined): string {
   const prefix = (email || '').split('@')[0];
   if (!prefix) return 'Unknown';
   return prefix.charAt(0).toUpperCase() + prefix.slice(1);

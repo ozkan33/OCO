@@ -4,6 +4,7 @@ import { getUserFromToken } from '../../../../../lib/apiAuth';
 import { logger } from '../../../../../lib/logger';
 import { Capability, getRoleFromUser, hasCapability } from '../../../../../lib/rbac';
 import { markNotificationsReadSchema } from '../../../../../lib/schemas';
+import { resolveAuthorInfo } from '../../../../../lib/commentAuthors';
 import { z } from 'zod';
 
 // GET /api/admin/notifications - Fetch notifications for admin
@@ -40,8 +41,16 @@ export async function GET(request: Request) {
       logger.error('Failed to count unread notifications:', countErr);
     }
 
+    // actor_name was historically written as the brand name for portal users
+    // ("JWS"), so resolve the person from actor_user_id at read time.
+    const authors = await resolveAuthorInfo((notifications || []).map((n: any) => n.actor_user_id)).catch(() => new Map());
+    const withNames = (notifications || []).map((n: any) => {
+      const info = n.actor_user_id ? authors.get(n.actor_user_id) : undefined;
+      return info ? { ...n, actor_name: info.name, actor_brand: info.brandName } : { ...n, actor_brand: null };
+    });
+
     return NextResponse.json({
-      notifications: notifications || [],
+      notifications: withNames,
       unreadCount: unreadCount ?? 0,
     });
   } catch {

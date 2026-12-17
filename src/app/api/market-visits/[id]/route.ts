@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '../../../../../lib/supabaseAdmin';
 import { getUserFromToken } from '../../../../../lib/apiAuth';
+import { capitalizeEmailPrefix } from '../../../../../lib/commentAuthors';
 import { logger } from '../../../../../lib/logger';
 import { Capability, hasCapability, getRoleFromUser } from '../../../../../lib/rbac';
 
@@ -107,7 +108,7 @@ export async function PUT(
           : [];
         if (parentComments.length > 0) {
           const actor = auth.user!;
-          const adminName = actor.user_metadata?.name || actor.email?.split('@')[0] || 'Admin';
+          const adminName = actor.user_metadata?.name || (actor.email ? capitalizeEmailPrefix(actor.email) : 'Admin');
 
           const scorecardIds = Array.from(new Set(parentComments.map((c) => c.scorecard_id)));
           const [{ data: scorecards }, { data: assignments }] = await Promise.all([

@@ -156,7 +156,7 @@ export default function VisitorTrackerPage() {
   return (
     <div className="min-h-screen bg-slate-50 overflow-x-hidden">
       <AdminHeader />
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 w-full">
+      <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-8 sm:py-8">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div className="min-w-0">
             <h1 className="text-2xl font-bold text-slate-900">Visitor Tracker</h1>

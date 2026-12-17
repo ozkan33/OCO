@@ -15,6 +15,7 @@ import PriorityPickerCard from './PriorityPickerCard';
 import ContactPickerCard from './ContactPickerCard';
 import { useContactOptions } from './contactOptionsStore';
 import CategoryReviewDatePickerCard from './CategoryReviewDatePickerCard';
+import ScorecardSummary from './ScorecardSummary';
 import {
   AddColumnModal,
   CreateScoreCardModal,
@@ -150,6 +151,8 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
     return initial;
   });
   const [selectedCategory, setSelectedCategory] = useState<string>('master-scorecard');
+  const selectedCategoryRef = useRef(selectedCategory);
+  selectedCategoryRef.current = selectedCategory;
   const [lastSelectedScorecardId, setLastSelectedScorecardId] = useState<string | null>(null);
   const [editColumns, setEditColumns] = useState(false);
   const [rowEditEnabled, setRowEditEnabled] = useState(true);
@@ -1033,7 +1036,7 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
       id: Date.now(),
       name: '',
       priority: 'Medium',
-      retail_price: 0,
+      retail_price: '',
       buyer: '',
       store_count: 0,
       hq_location: '',
@@ -1458,6 +1461,9 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
                 if (col.key === 'name' && col.name !== 'Chain Name') {
                   return { ...col, name: 'Chain Name' };
                 }
+                if (col.key === 'category_review_date' && col.name === 'CategoryReviewDate') {
+                  return { ...col, name: 'Category Review' };
+                }
                 return col;
               }),
             rows: sc.data.rows || [],
@@ -1468,8 +1474,10 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
           const sorted = formattedScorecards.sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
           setScorecards(sorted);
           if (sorted.length > 0) {
-            setEditingScoreCard(sorted[0]);
-            setSelectedCategory(sorted[0].id);
+            // A deep link may have selected a scorecard before this load finished.
+            const initial = sorted.find((s: ScoreCard) => s.id === selectedCategoryRef.current) ?? sorted[0];
+            setEditingScoreCard(initial);
+            setSelectedCategory(initial.id);
           }
         } else {
           // Fall back to localStorage if API fails
@@ -1883,6 +1891,10 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
         <main className="flex-1 h-full flex flex-col p-3 sm:p-6 overflow-auto bg-slate-50">
           {/* Auto-save handled by useScoreCardAutoSave hook directly */}
 
+          {selectedCategory && isScorecard(selectedCategory) && (
+            <ScorecardSummary scorecard={scorecards.find(sc => sc.id === selectedCategory) ?? null} />
+          )}
+
           {/* Toolbar */}
           {selectedCategory && isScorecard(selectedCategory) && (
             <GridToolbar
@@ -1935,7 +1947,7 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
 
           {/* DataGrid */}
           {selectedCategory !== 'master-scorecard' && currentData && currentData.columns && currentData.rows ? (
-            <div ref={gridContainerRef} className="flex-1 w-full flex flex-col" style={{ position: 'relative', minHeight: 'calc(100dvh - 120px)' }}>
+            <div ref={gridContainerRef} className="flex-1 w-full flex flex-col rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]" style={{ position: 'relative', minHeight: 'calc(100dvh - 120px)' }}>
               <DataGrid
                 ref={gridRef}
                 key={selectedCategory}

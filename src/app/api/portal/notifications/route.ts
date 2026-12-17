@@ -5,6 +5,7 @@ import { markNotificationsReadSchema } from '../../../../../lib/schemas';
 import { Capability } from '../../../../../lib/rbac';
 import { authorize } from '../../../../../lib/rbac/requireCapability';
 import { z } from 'zod';
+import { resolveAuthorInfo } from '../../../../../lib/commentAuthors';
 
 // GET /api/portal/notifications - Fetch notifications for the current portal user
 export async function GET(request: Request) {
@@ -36,8 +37,14 @@ export async function GET(request: Request) {
       logger.error('Failed to count unread portal notifications:', countErr);
     }
 
+    const authors = await resolveAuthorInfo((notifications || []).map((n: { actor_user_id?: string | null }) => n.actor_user_id ?? '')).catch(() => new Map());
+    const withNames = (notifications || []).map((n: { actor_user_id?: string | null; actor_name?: string }) => {
+      const info = n.actor_user_id ? authors.get(n.actor_user_id) : undefined;
+      return info ? { ...n, actor_name: info.name } : n;
+    });
+
     return NextResponse.json({
-      notifications: notifications || [],
+      notifications: withNames,
       unreadCount: unreadCount ?? 0,
     });
   } catch {

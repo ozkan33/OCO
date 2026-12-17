@@ -13,9 +13,11 @@ import AddressAutocomplete from './AddressAutocomplete';
 
 interface MarketVisitUploadProps {
   onUploaded: () => void;
+  /** Rendered inside a drawer that supplies its own title and chrome. */
+  bare?: boolean;
 }
 
-export default function MarketVisitUpload({ onUploaded }: MarketVisitUploadProps) {
+export default function MarketVisitUpload({ onUploaded, bare = false }: MarketVisitUploadProps) {
   const { brands } = useBrands();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -435,8 +437,8 @@ export default function MarketVisitUpload({ onUploaded }: MarketVisitUploadProps
   };
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 space-y-5">
-      <h3 className="text-lg font-bold text-gray-900">New Market Visit</h3>
+    <form onSubmit={handleSubmit} noValidate className={bare ? 'space-y-5' : 'bg-white rounded-2xl border border-gray-200 shadow-sm p-6 space-y-5'}>
+      {!bare && <h3 className="text-lg font-bold text-gray-900">New Market Visit</h3>}
 
       {/* Photo drop zone */}
       <div
