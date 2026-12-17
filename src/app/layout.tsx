@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import ClientLayout from './ClientLayout';
 import { MobileErrorBoundary } from '@/components/ui/MobileErrorBoundary';
 import { SafariErrorBoundary } from '@/components/ui/SafariErrorBoundary';
+import { Analytics } from '@vercel/analytics/next';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -167,6 +168,7 @@ export default async function RootLayout({
             <ClientLayout>{children}</ClientLayout>
           </MobileErrorBoundary>
         </SafariErrorBoundary>
+        <Analytics />
       </body>
     </html>
   );

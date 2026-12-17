@@ -3,7 +3,7 @@ import { supabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { getUserFromToken } from '../../../../lib/apiAuth';
 import { logger } from '../../../../lib/logger';
 import { createCommentSchema } from '../../../../lib/schemas';
-import { resolveAuthorInfo } from '../../../../lib/commentAuthors';
+import { capitalizeEmailPrefix, resolveAuthorInfo } from '../../../../lib/commentAuthors';
 import { Capability, getRoleFromUser, hasCapability } from '../../../../lib/rbac';
 import { z } from 'zod';
 
@@ -213,7 +213,7 @@ export async function POST(request: Request) {
         .eq('scorecard_id', scorecard.id);
 
       if (assignments && assignments.length > 0) {
-        const adminName = user.user_metadata?.name || user.email?.split('@')[0] || 'Admin';
+        const adminName = user.user_metadata?.name || (user.email ? capitalizeEmailPrefix(user.email) : 'Admin');
         const message = `${adminName} added a note on ${rowName} in ${scorecardName}`;
         const notifs = assignments.map((a: { user_id: string }) => ({
           recipient_role: 'BRAND',

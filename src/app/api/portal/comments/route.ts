@@ -95,8 +95,8 @@ async function resolveBrandActorName(user: {
     .eq('id', user.id)
     .single();
   return (
-    profile?.brand_name ||
     profile?.contact_name ||
+    profile?.brand_name ||
     user.email ||
     'Brand User'
   );
@@ -135,7 +135,7 @@ export async function POST(request: Request) {
       .eq('id', user.id)
       .single();
 
-    const actorName = profile?.brand_name || profile?.contact_name || user.email || 'Brand User';
+    const actorName = profile?.contact_name || profile?.brand_name || user.email || 'Brand User';
 
     // Get scorecard for name and row data
     const { data: scorecard, error: scErr } = await supabaseAdmin

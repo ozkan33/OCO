@@ -4,6 +4,11 @@ import { useCallback, useEffect, useState } from 'react';
 import AdminHeader from '@/components/admin/AdminHeader';
 import { toast } from 'sonner';
 import { FiPlus, FiEdit2, FiTrash2, FiSearch, FiUpload, FiX, FiChevronLeft, FiChevronRight, FiAlertTriangle } from 'react-icons/fi';
+import { FilterChip, Segmented } from '@/components/ui/kit';
+import BrandAvatar from '@/components/admin/BrandAvatar';
+
+type StateScope = 'core' | 'MN' | 'WI' | 'all';
+const STATE_SCOPES: Record<StateScope, string> = { core: 'MN,WI', MN: 'MN', WI: 'WI', all: '' };
 
 interface Store {
   id: number;
@@ -33,6 +38,10 @@ export default function StoresPage() {
   const [searchInput, setSearchInput] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
+  const [scope, setScope] = useState<StateScope>('core');
+  const [chainInput, setChainInput] = useState('');
+  const [chain, setChain] = useState('');
+  const [chains, setChains] = useState<string[]>([]);
 
   const [editing, setEditing] = useState<Store | null>(null);
   const [creating, setCreating] = useState(false);
@@ -56,6 +65,8 @@ export default function StoresPage() {
         pageSize: String(PAGE_SIZE),
       });
       if (query) params.set('q', query);
+      if (STATE_SCOPES[scope]) params.set('state', STATE_SCOPES[scope]);
+      if (chain) params.set('chain', chain);
       const res = await fetch(`/api/stores?${params.toString()}`, { credentials: 'include' });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -70,7 +81,7 @@ export default function StoresPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, query]);
+  }, [page, query, scope, chain]);
 
   useEffect(() => {
     loadStores();
@@ -84,6 +95,27 @@ export default function StoresPage() {
     }, 250);
     return () => clearTimeout(t);
   }, [searchInput]);
+
+  useEffect(() => {
+    fetch('/api/stores/chains', { credentials: 'include' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => setChains(Array.isArray(d?.chains) ? d.chains : []))
+      .catch(() => {});
+  }, []);
+
+  const applyChain = (value: string) => {
+    const match = chains.find(c => c.toLowerCase() === value.trim().toLowerCase());
+    setChain(match ?? '');
+    setPage(1);
+  };
+
+  const clearFilters = () => {
+    setSearchInput('');
+    setChainInput('');
+    setChain('');
+    setScope('all');
+    setPage(1);
+  };
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
@@ -220,10 +252,11 @@ export default function StoresPage() {
   return (
     <div className="min-h-screen bg-slate-50">
       <AdminHeader />
-      <main className="max-w-6xl mx-auto px-4 py-8 space-y-6">
+      <main className="mx-auto max-w-[1600px] space-y-6 px-4 py-6 sm:px-8 sm:py-8">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">Store Directory</h1>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-600">Directory</p>
+            <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-slate-900">Store Directory</h1>
             <p className="text-sm text-slate-500 mt-1 max-w-2xl">
               Master list of every chain and its stores. Market visits, scorecard rows, and comments reference this data — edits here affect lookups across the app.
             </p>
@@ -287,7 +320,8 @@ export default function StoresPage() {
         )}
 
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+          <div className="px-4 py-3 border-b border-slate-100 space-y-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <div className="relative flex-1 min-w-[220px] max-w-md">
               <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
               <input
@@ -298,9 +332,48 @@ export default function StoresPage() {
                 className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300 focus:bg-white transition-all"
               />
             </div>
-            <div className="text-xs text-slate-500 tabular-nums">
+            <div className="w-full sm:w-64">
+              <input
+                type="text"
+                list="store-chain-options"
+                value={chainInput}
+                onChange={e => {
+                  setChainInput(e.target.value);
+                  if (!e.target.value) applyChain('');
+                  else if (chains.some(c => c.toLowerCase() === e.target.value.trim().toLowerCase())) applyChain(e.target.value);
+                }}
+                onKeyDown={e => { if (e.key === 'Enter') applyChain(chainInput); }}
+                placeholder="Filter by chain..."
+                aria-label="Filter by chain"
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300 focus:bg-white transition-all"
+              />
+              <datalist id="store-chain-options">
+                {chains.map(c => <option key={c} value={c} />)}
+              </datalist>
+            </div>
+            <Segmented<StateScope>
+              value={scope}
+              onChange={v => { setScope(v); setPage(1); }}
+              options={[
+                { value: 'core', label: 'MN + WI' },
+                { value: 'MN', label: 'MN' },
+                { value: 'WI', label: 'WI' },
+                { value: 'all', label: 'All states' },
+              ]}
+            />
+            <div className="ml-auto text-xs text-slate-500 tabular-nums">
               {loading ? 'Loading...' : total === 0 ? 'No stores' : `${rangeStart}–${rangeEnd} of ${total.toLocaleString()}`}
             </div>
+          </div>
+          {(query || chain || scope !== 'all') && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs text-slate-500">Showing</span>
+              {scope !== 'all' && <FilterChip label={scope === 'core' ? 'MN + WI' : scope} onClear={() => { setScope('all'); setPage(1); }} />}
+              {chain && <FilterChip label={chain} onClear={() => { setChain(''); setChainInput(''); setPage(1); }} />}
+              {query && <FilterChip label={`"${query}"`} onClear={() => setSearchInput('')} />}
+              <button onClick={clearFilters} className="text-xs font-medium text-slate-500 hover:text-slate-800">Clear all</button>
+            </div>
+          )}
           </div>
 
           <div className="overflow-x-auto">
@@ -321,18 +394,27 @@ export default function StoresPage() {
                   <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-400 text-sm">Loading stores...</td></tr>
                 ) : stores.length === 0 ? (
                   <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-400 text-sm">
-                    {query ? 'No stores match your search.' : 'No stores yet. Add your first store or bulk-import from Excel.'}
+                    {query || chain || scope !== 'all' ? 'No stores match these filters.' : 'No stores yet. Add your first store or bulk-import from Excel.'}
                   </td></tr>
                 ) : stores.map(s => (
-                  <tr key={s.id} className="border-t border-slate-100 hover:bg-slate-50/60 transition-colors">
-                    <td className="px-4 py-2.5 text-slate-800 font-medium">{s.chain_name}</td>
+                  <tr key={s.id} className="group border-t border-slate-100 hover:bg-slate-50/60 transition-colors">
+                    <td className="px-4 py-2.5 text-slate-800 font-medium">
+                      <button
+                        onClick={() => { setChain(s.chain_name); setChainInput(s.chain_name); setPage(1); }}
+                        className="inline-flex max-w-[240px] items-center gap-2 text-left hover:text-blue-700"
+                        title={`Show only ${s.chain_name}`}
+                      >
+                        <BrandAvatar name={s.chain_name} size={22} />
+                        <span className="truncate">{s.chain_name}</span>
+                      </button>
+                    </td>
                     <td className="px-4 py-2.5 text-slate-700">{s.store_name}</td>
                     <td className="px-4 py-2.5 text-slate-600">{s.address || <span className="text-slate-300">—</span>}</td>
                     <td className="px-4 py-2.5 text-slate-600">{s.city || <span className="text-slate-300">—</span>}</td>
                     <td className="px-4 py-2.5 text-slate-600">{s.state || <span className="text-slate-300">—</span>}</td>
                     <td className="px-4 py-2.5 text-slate-600 tabular-nums">{s.zipcode || <span className="text-slate-300">—</span>}</td>
                     <td className="px-4 py-2.5 text-right">
-                      <div className="inline-flex items-center gap-1">
+                      <div className="inline-flex items-center gap-1 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
                         <button
                           onClick={() => openEdit(s)}
                           className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors"

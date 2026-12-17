@@ -52,6 +52,36 @@ export default function AdminDashboard() {
     fetchUser();
   }, []);
 
+  // Deep link from search, Home and the global bell: ?scorecard=&row=&store=
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    const run = (search: string) => {
+      const params = new URLSearchParams(search);
+      const scorecardId = params.get('scorecard');
+      if (!scorecardId) return;
+      const started = Date.now();
+      const tryNavigate = () => {
+        if (cancelled) return;
+        if (navigateToRef.current) {
+          navigateToRef.current({ scorecardId, rowId: params.get('row') ?? undefined, storeName: params.get('store') });
+          window.history.replaceState(null, '', window.location.pathname);
+        } else if (Date.now() - started < 5000) {
+          setTimeout(tryNavigate, 100);
+        }
+      };
+      tryNavigate();
+    };
+    run(window.location.search);
+    // Ctrl+K picks while already on this page don't remount it.
+    const onDeepLink = (e: Event) => {
+      const href = (e as CustomEvent<string>).detail || '';
+      if (href.startsWith('/admin/dashboard')) run(href.slice(href.indexOf('?') + 1));
+    };
+    window.addEventListener('admin:deeplink', onDeepLink);
+    return () => { cancelled = true; window.removeEventListener('admin:deeplink', onDeepLink); };
+  }, [user]);
+
   if (loadingUser) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">

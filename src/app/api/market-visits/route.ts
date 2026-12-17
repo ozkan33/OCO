@@ -3,6 +3,7 @@ import { supabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { getUserFromToken } from '../../../../lib/apiAuth';
 import { logger } from '../../../../lib/logger';
 import { bestMatch } from '../../../../lib/marketVisitMatcher';
+import { resolveAuthorInfo } from '../../../../lib/commentAuthors';
 import { Capability, hasCapability, getRoleFromUser } from '../../../../lib/rbac';
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 
@@ -341,6 +342,7 @@ export async function GET(request: Request) {
     let query = supabaseAdmin
       .from('market_visits')
       .select('*', { count: 'exact' })
+      .order('visit_date', { ascending: false })
       .order('created_at', { ascending: false });
 
     if (brand) {
@@ -377,7 +379,13 @@ export async function GET(request: Request) {
       })),
     );
 
-    return NextResponse.json({ data: withSignedUrls, count, page, limit });
+    const authors = await resolveAuthorInfo(withSignedUrls.map(v => v.user_id).filter(Boolean)).catch(() => new Map());
+    const withAuthors = withSignedUrls.map(v => {
+      const info = v.user_id ? authors.get(v.user_id) : undefined;
+      return { ...v, author: info ? { name: info.name, roleLabel: info.roleLabel } : null };
+    });
+
+    return NextResponse.json({ data: withAuthors, count, page, limit });
   } catch (err) {
     logger.error('Market visit GET failed:', err);
     return NextResponse.json({ error: 'Failed to load visits' }, { status: 500 });

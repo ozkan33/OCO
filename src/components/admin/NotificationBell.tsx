@@ -5,6 +5,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 interface Notification {
   id: string;
   actor_name: string;
+  actor_brand?: string | null;
   action_type: string;
   scorecard_id: string;
   scorecard_name: string;
@@ -243,6 +244,7 @@ export default function NotificationBell({ onNotificationClick, onNewActivity }:
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-slate-700 leading-snug">
                       <span className="font-semibold text-slate-900">{capitalizeName(notif.actor_name)}</span>
+                      {notif.actor_brand && <span className="text-slate-400"> ({notif.actor_brand})</span>}
                       {notif.action_type === 'comment_updated'
                         ? ' edited a note on '
                         : ' added a note on '}

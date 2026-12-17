@@ -181,56 +181,48 @@ aside::-webkit-scrollbar-thumb:hover,
   overflow: auto !important;
 }
 
-/* Header row — clean, bold, uppercase labels */
+/* Header row — quiet small-caps labels on white */
 .main-grid-with-separators .rdg-header-cell,
 .subgrid-with-separators .rdg-header-cell {
-  background-color: #f8fafc !important;
-  border-right: 1px solid #f1f5f9 !important;
+  background-color: #ffffff !important;
+  border-right: none !important;
   border-bottom: 1px solid #e2e8f0 !important;
   color: #64748b !important;
-  font-weight: 500 !important;
+  font-weight: 600 !important;
   font-size: 11px !important;
   text-transform: uppercase !important;
-  letter-spacing: 0.06em !important;
+  letter-spacing: 0.05em !important;
   padding: 0 12px !important;
 }
 
-/* Data cells — subtle borders, clean type */
+/* Data cells — horizontal rules only, roomier rows */
 .main-grid-with-separators .rdg-cell,
 .subgrid-with-separators .rdg-cell {
-  border-right: 1px solid #f1f5f9 !important;
+  border-right: none !important;
   border-bottom: 1px solid #f1f5f9 !important;
   font-size: 13px !important;
   color: #1e293b !important;
-  padding: 0 10px !important;
+  padding: 0 12px !important;
   display: flex !important;
   align-items: center !important;
   transition: background-color 0.1s ease;
 }
 
-/* Row height refinement */
 .rdg-row {
   transition: background-color 0.1s ease;
 }
 .rdg {
+  --rdg-row-height: 42px !important;
+  --rdg-header-row-height: 40px !important;
+  --rdg-background-color: #ffffff !important;
+}
+.subgrid-with-separators.rdg {
   --rdg-row-height: 36px !important;
-  --rdg-header-row-height: 38px !important;
 }
 
-/* Row hover — soft blue highlight like Monday.com */
 .main-grid-with-separators .rdg-row:hover .rdg-cell,
 .subgrid-with-separators .rdg-row:hover .rdg-cell {
-  background-color: #f0f7ff !important;
-}
-
-/* Alternating rows — very subtle */
-.main-grid-with-separators .rdg-row:nth-child(even) .rdg-cell,
-.subgrid-with-separators .rdg-row:nth-child(even) .rdg-cell {
-  background-color: #fafbfc !important;
-}
-.main-grid-with-separators .rdg-row:nth-child(even):hover .rdg-cell,
-.subgrid-with-separators .rdg-row:nth-child(even):hover .rdg-cell {
-  background-color: #f0f7ff !important;
+  background-color: #f8fafc !important;
 }
 
 /* Selected cell — blue ring like Monday.com */
@@ -242,20 +234,10 @@ aside::-webkit-scrollbar-thumb:hover,
 .rdg-cell-frozen,
 .rdg-header-cell-frozen {
   background-color: #fff !important;
-  border-right: 2px solid #e2e8f0 !important;
   z-index: 2;
 }
-.rdg-header-cell-frozen {
-  background-color: #f8fafc !important;
-}
 .rdg-row:hover .rdg-cell-frozen {
-  background-color: #f0f7ff !important;
-}
-.rdg-row:nth-child(even) .rdg-cell-frozen {
-  background-color: #fafbfc !important;
-}
-.rdg-row:nth-child(even):hover .rdg-cell-frozen {
-  background-color: #f0f7ff !important;
+  background-color: #f8fafc !important;
 }
 
 /* Remove separator between Customer and Comments columns */

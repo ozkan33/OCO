@@ -6,6 +6,7 @@ import AdminHeader from '@/components/admin/AdminHeader';
 import { FiPlus, FiEdit2, FiTrash2, FiCopy, FiCheck, FiEye, FiEyeOff, FiClock, FiUserX, FiUserCheck, FiRefreshCw, FiX, FiMail, FiBell, FiBellOff } from 'react-icons/fi';
 import { Fragment } from 'react';
 import WeeklySummaryCard from '@/components/portal/WeeklySummaryCard';
+import { PageHeader, Segmented, btn } from '@/components/ui/kit';
 import { ALL_ROLES, Role, ROLE_LABELS } from '../../../../lib/rbac';
 
 // Admins are provisioned out-of-band; the admin UI only creates portal users.
@@ -32,6 +33,11 @@ export default function ClientsPage() {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [brandUsers, setBrandUsers] = useState<BrandUser[]>([]);
+  // Internal (3B) accounts are created without a brand; everyone else is a client.
+  const [audience, setAudience] = useState<'clients' | 'team'>('clients');
+  const teamUsers = brandUsers.filter(u => !u.brand_name);
+  const clientUsers = brandUsers.filter(u => !!u.brand_name);
+  const visibleUsers = audience === 'team' ? teamUsers : clientUsers;
   const [scorecards, setScorecards] = useState<Scorecard[]>([]);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState<string | null>(null);
@@ -473,15 +479,26 @@ export default function ClientsPage() {
     <div className="min-h-screen bg-slate-50">
       <AdminHeader />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Client Management</h1>
-            <p className="text-sm text-slate-500 mt-1">Create and manage brand portal accounts</p>
-          </div>
-          <button onClick={() => { resetForm(); setCreatedUser(null); setShowCreateModal(true); }} className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors">
-            <FiPlus className="w-4 h-4" /> Add Client
-          </button>
+      <main className="mx-auto max-w-[1600px] px-4 py-6 sm:px-8 sm:py-8">
+        <div className="mb-6 space-y-5">
+          <PageHeader
+            eyebrow="Directory"
+            title="Clients and team"
+            description="Brand client logins for the portal, and 3B team accounts."
+            actions={
+              <button onClick={() => { resetForm(); if (audience === 'team') setFormRole(Role.KEY_ACCOUNT_MANAGER); setCreatedUser(null); setShowCreateModal(true); }} className={btn.primary}>
+                <FiPlus className="w-4 h-4" /> {audience === 'team' ? 'Add team member' : 'Add client'}
+              </button>
+            }
+          />
+          <Segmented
+            value={audience}
+            onChange={setAudience}
+            options={[
+              { value: 'clients', label: 'Brand clients', count: clientUsers.length },
+              { value: 'team', label: '3B team', count: teamUsers.length },
+            ]}
+          />
         </div>
 
         {/* Users table */}
@@ -499,8 +516,8 @@ export default function ClientsPage() {
               </tr>
             </thead>
             <tbody>
-              {brandUsers.length === 0 ? (
-                <tr><td colSpan={7} className="px-4 py-12 text-center text-slate-400">No brand users yet. Click &ldquo;Add Client&rdquo; to create one.</td></tr>
+              {visibleUsers.length === 0 ? (
+                <tr><td colSpan={7} className="px-4 py-12 text-center text-slate-400">{audience === 'team' ? 'No team accounts yet.' : 'No brand clients yet. Click \u201cAdd client\u201d to create one.'}</td></tr>
               ) : (() => {
                 // Sort so same-brand users are adjacent, then contact name.
                 // The summary is brand-scoped in the DB, so every row of the
@@ -508,7 +525,7 @@ export default function ClientsPage() {
                 // regenerating from any row updates it for everyone. The
                 // email button still uses anchor semantics to avoid sending
                 // duplicate emails per row of the same brand.
-                const sorted = [...brandUsers].sort((a, b) => {
+                const sorted = [...visibleUsers].sort((a, b) => {
                   const brandCmp = a.brand_name.localeCompare(b.brand_name);
                   return brandCmp !== 0 ? brandCmp : a.contact_name.localeCompare(b.contact_name);
                 });

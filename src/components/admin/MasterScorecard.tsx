@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { FaSync, FaInfoCircle, FaSortUp, FaSortDown, FaSort, FaChevronDown, FaChevronRight } from 'react-icons/fa';
+import { FaSortUp, FaSortDown, FaSort, FaChevronDown, FaChevronRight } from 'react-icons/fa';
+import { FiSearch, FiRefreshCw } from 'react-icons/fi';
+import BrandAvatar from './BrandAvatar';
+import { Segmented } from '@/components/ui/kit';
 import { toast } from 'sonner';
 
 interface ProductDetail {
@@ -61,18 +64,24 @@ const STATUS_COLORS: Record<string, { bg: string; text: string; dot: string }> =
   'In/Out':           { bg: '#fef9c3', text: '#92400e', dot: '#eab308' },
 };
 
+// 0% means "carried, nothing authorized yet" — neutral, not an alarm.
 function getCellColor(pct: number): string {
+  if (pct === 0) return 'bg-slate-100 text-slate-500';
   if (pct >= 80) return 'bg-green-100 text-green-800';
   if (pct >= 50) return 'bg-yellow-100 text-yellow-800';
   if (pct >= 25) return 'bg-orange-100 text-orange-800';
   return 'bg-red-100 text-red-800';
 }
 
-function getBarColor(pct: number): string {
-  if (pct >= 80) return 'bg-green-500';
-  if (pct >= 50) return 'bg-yellow-500';
-  if (pct >= 25) return 'bg-orange-500';
-  return 'bg-red-500';
+// Heat shading for the pivot: full coverage is the strongest tone so the eye
+// lands on wins and gaps, not on the neutral middle.
+function heatClass(pct: number): string {
+  if (pct === 0) return 'bg-slate-50 text-slate-400';
+  if (pct >= 100) return 'bg-emerald-500 text-white';
+  if (pct >= 80) return 'bg-emerald-50 text-emerald-700';
+  if (pct >= 50) return 'bg-amber-50 text-amber-700';
+  if (pct >= 25) return 'bg-orange-50 text-orange-700';
+  return 'bg-rose-50 text-rose-700';
 }
 
 export default function MasterScorecard({ apiUrl = '/api/master-scorecard', onCustomerClick }: MasterScorecardProps) {
@@ -84,6 +93,9 @@ export default function MasterScorecard({ apiUrl = '/api/master-scorecard', onCu
   const [sortCol, setSortCol] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<SortDir>(null);
 
+  const [query, setQuery] = useState('');
+  const [view, setView] = useState<'all' | 'gaps' | 'full'>('all');
+
   // Expanded rows — track which retailer rows are expanded
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
 
@@ -92,7 +104,7 @@ export default function MasterScorecard({ apiUrl = '/api/master-scorecard', onCu
   const resizing = useRef<{ col: string; startX: number; startW: number } | null>(null);
 
   const DEFAULT_COL_W = 160;
-  const RETAILER_COL_W = 200;
+  const RETAILER_COL_W = 240;
 
   const fetchData = useCallback(async () => {
     try {
@@ -173,128 +185,192 @@ export default function MasterScorecard({ apiUrl = '/api/master-scorecard', onCu
   // ── States ──
   if (loading) {
     return (
-      <div className="p-6 bg-white rounded-lg shadow-lg">
-        <div className="flex items-center justify-center h-32 gap-2 text-slate-500">
-          <FaSync className="animate-spin" /><span>Loading Master Scorecard...</span>
-        </div>
+      <div className="space-y-4">
+        <div className="h-[92px] animate-pulse rounded-2xl border border-slate-200/80 bg-white" />
+        <div className="h-[420px] animate-pulse rounded-2xl border border-slate-200/80 bg-white" />
       </div>
     );
   }
   if (error) {
     return (
-      <div className="p-6 bg-white rounded-lg shadow-lg">
-        <div className="flex flex-col items-center justify-center h-32 gap-3">
-          <div className="text-red-500">Error loading Master Scorecard</div>
-          <div className="text-sm text-slate-500">{error}</div>
-          <button onClick={handleRefresh} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">Try Again</button>
-        </div>
+      <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-slate-200/80 bg-white px-6 py-16 text-center">
+        <p className="text-sm font-semibold text-slate-800">Couldn&apos;t load the Master Scorecard</p>
+        <p className="text-xs text-slate-500">{error}</p>
+        <button onClick={handleRefresh} className="mt-1 rounded-xl bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800">Try again</button>
       </div>
     );
   }
   if (!data || data.brands.length === 0 || data.pivotRows.length === 0) {
     return (
-      <div className="p-6 bg-white rounded-lg shadow-lg">
-        <div className="flex items-center justify-center h-32 text-center text-slate-500">
-          <div>
-            <div className="mb-2">No data available</div>
-            <div className="text-sm">Add product columns to your scorecards and assign retailer statuses to see the pivot view.</div>
-          </div>
-        </div>
+      <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200/80 bg-white px-6 py-16 text-center">
+        <p className="text-sm font-semibold text-slate-800">Nothing to compare yet</p>
+        <p className="mt-1 max-w-sm text-xs text-slate-500">Add product columns to a brand scorecard and set a status for each chain. Brands will line up here side by side.</p>
       </div>
     );
   }
 
-  const sortedRows = getSortedRows(data.pivotRows);
   const { brands } = data;
+  const q = query.trim().toLowerCase();
+  const filteredRows = data.pivotRows.filter(r => {
+    if (q && !r.retailer.toLowerCase().includes(q)) return false;
+    const cells = Object.values(r.brands);
+    if (view === 'gaps') return cells.some(c => c.percentage < 100);
+    if (view === 'full') return cells.length > 0 && cells.every(c => c.percentage === 100);
+    return true;
+  });
+  const sortedRows = getSortedRows(filteredRows);
+
+  let totalAuth = 0;
+  let totalPlacements = 0;
+  let fullChains = 0;
+  for (const r of data.pivotRows) {
+    const cells = Object.values(r.brands);
+    for (const c of cells) { totalAuth += c.authorized; totalPlacements += c.total; }
+    if (cells.length > 0 && cells.every(c => c.percentage === 100)) fullChains++;
+  }
+  const coverage = totalPlacements ? Math.round((totalAuth / totalPlacements) * 100) : 0;
 
   return (
-    <div className="p-6 bg-white rounded-lg shadow-lg">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-900">Master Scorecard</h2>
-          <p className="text-sm text-slate-600">
-            {brands.length} brand{brands.length !== 1 ? 's' : ''}, {data.pivotRows.length} retailer{data.pivotRows.length !== 1 ? 's' : ''} &mdash; click a row to expand product details
-          </p>
+    <div className="space-y-4">
+      <section className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="flex flex-col gap-4 2xl:flex-row 2xl:items-center">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
+            <div className="min-w-0 lg:w-[240px] lg:shrink-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-600">All brands</p>
+              <h2 className="text-lg font-semibold tracking-tight text-slate-900">Master Scorecard</h2>
+              <p className="text-xs text-slate-500">Updated {new Date(data.lastUpdated).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</p>
+            </div>
+            <dl className="grid grid-cols-4 gap-5 lg:border-l lg:border-slate-100 lg:pl-5">
+              {[
+                { label: 'Brands', value: brands.length },
+                { label: 'Chains', value: data.pivotRows.length },
+                { label: 'Coverage', value: `${coverage}%` },
+                { label: 'Fully authorized', value: fullChains },
+              ].map(k => (
+                <div key={k.label}>
+                  <dt className="whitespace-nowrap text-[11px] font-medium text-slate-500">{k.label}</dt>
+                  <dd className="mt-0.5 text-xl font-semibold tabular-nums text-slate-900">{k.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <div className="flex flex-1 flex-wrap items-center gap-2 2xl:justify-end">
+            <div className="relative min-w-[200px] flex-1 2xl:max-w-xs">
+              <FiSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                placeholder="Find a chain"
+                aria-label="Find a chain"
+                className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
+              />
+            </div>
+            <Segmented
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'all', label: 'All' },
+                { value: 'gaps', label: 'Has gaps' },
+                { value: 'full', label: 'Fully authorized' },
+              ]}
+            />
+            <button onClick={handleRefresh} aria-label="Refresh" title="Refresh" className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-800">
+              <FiRefreshCw className="h-4 w-4" />
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-4">
-          <span className="text-sm text-slate-500">Updated: {new Date(data.lastUpdated).toLocaleString()}</span>
-          <button onClick={handleRefresh} className="flex items-center gap-2 px-3 py-1.5 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
-            <FaSync className="w-3 h-3" /> Refresh
-          </button>
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+          {[
+            { cls: 'bg-emerald-500', label: '100%' },
+            { cls: 'bg-emerald-100', label: '80–99%' },
+            { cls: 'bg-amber-100', label: '50–79%' },
+            { cls: 'bg-orange-100', label: '25–49%' },
+            { cls: 'bg-rose-100', label: '1–24%' },
+            { cls: 'bg-slate-100', label: '0%' },
+          ].map(l => (
+            <span key={l.label} className="inline-flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded ${l.cls}`} />{l.label}</span>
+          ))}
+          <span className="inline-flex items-center gap-1.5"><span className="text-slate-300">·</span>Not carried</span>
+          <span className="inline-flex items-center gap-1.5"><span className="rounded border border-dashed border-slate-400 px-1 text-[9px]">dashed</span>Store status inherited from chain</span>
+          <span className="ml-auto hidden text-slate-400 lg:inline">Click a chain for products and stores · click a brand to sort · drag edges to resize</span>
         </div>
-      </div>
+      </section>
 
-      {/* Pivot Table */}
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="border-collapse" style={{ minWidth: '100%' }}>
+      <div className="overflow-auto rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]" style={{ maxHeight: 'calc(100dvh - 300px)', minHeight: 320 }}>
+        <table className="border-separate border-spacing-0" style={{ minWidth: '100%' }}>
           <thead>
-            <tr className="bg-slate-50">
-              {/* Expand + Retailer */}
+            <tr>
               <th
-                className="border-b border-r border-slate-200 px-4 py-3 text-left text-xs uppercase tracking-wider font-semibold text-slate-600 cursor-pointer hover:bg-slate-100 transition-colors sticky left-0 bg-slate-50 z-10"
+                className="sticky left-0 top-0 z-30 cursor-pointer border-b border-slate-200 bg-white px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 hover:bg-slate-50"
                 style={{ width: RETAILER_COL_W, minWidth: RETAILER_COL_W }}
                 onClick={() => handleSort('__retailer')}
               >
                 <div className="flex items-center gap-1.5">
-                  <span className="w-4" /> {/* spacer for expand icon */}
-                  Chain Name
+                  Chain
+                  <span className="text-slate-300">({sortedRows.length})</span>
                   <SortIcon col="__retailer" />
                 </div>
               </th>
               {brands.map(brand => (
                 <th
                   key={brand}
-                  className="border-b border-r border-slate-200 px-3 py-3 text-center text-xs uppercase tracking-wider font-semibold text-slate-600 cursor-pointer hover:bg-slate-100 transition-colors relative group"
-                  style={{ width: colWidths[brand] || DEFAULT_COL_W, minWidth: 80 }}
+                  className="group sticky top-0 z-20 cursor-pointer border-b border-slate-200 bg-white px-2 py-2.5 hover:bg-slate-50"
+                  style={{ width: colWidths[brand] || DEFAULT_COL_W, minWidth: 96 }}
                   onClick={() => handleSort(brand)}
+                  title={`Sort by ${brand}`}
                 >
-                  <div className="flex items-center justify-center gap-1.5">
-                    <span className="truncate">{brand}</span>
-                    <SortIcon col={brand} />
+                  <div className="flex flex-col items-center gap-1.5">
+                    <BrandAvatar name={brand} size={28} />
+                    <span className="flex max-w-full items-center gap-1">
+                      <span className="truncate text-[11px] font-semibold text-slate-700">{brand}</span>
+                      <SortIcon col={brand} />
+                    </span>
                   </div>
                   <div
-                    className="absolute top-0 right-0 bottom-0 w-1.5 cursor-col-resize hover:bg-blue-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="absolute bottom-0 right-0 top-0 w-1.5 cursor-col-resize opacity-0 transition-opacity hover:bg-blue-400 group-hover:opacity-100"
                     onMouseDown={(e) => { e.stopPropagation(); onResizeStart(brand, e); }}
                   />
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
+            {sortedRows.length === 0 && (
+              <tr><td colSpan={brands.length + 1} className="px-6 py-12 text-center text-sm text-slate-500">No chains match.</td></tr>
+            )}
             {sortedRows.map(row => {
               const isExpanded = expandedRows.has(row.retailer);
               return (
                 <React.Fragment key={row.retailer}>
                   {/* Summary row */}
-                  <tr
-                    className="hover:bg-slate-50/60 transition-colors cursor-pointer"
-                    onClick={() => toggleRow(row.retailer)}
-                  >
-                    <td className="border-r border-slate-200 px-4 py-2.5 font-medium text-slate-900 text-sm sticky left-0 bg-white z-10">
-                      <div className="flex items-center gap-1.5">
+                  <tr className="group/row cursor-pointer" onClick={() => toggleRow(row.retailer)}>
+                    <td
+                      className={`sticky left-0 z-10 border-b border-slate-100 px-4 py-2 text-sm font-medium text-slate-900 ${isExpanded ? 'bg-blue-50/60' : 'bg-white group-hover/row:bg-slate-50'}`}
+                      style={{ maxWidth: RETAILER_COL_W }}
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
                         {isExpanded
-                          ? <FaChevronDown className="w-3 h-3 text-slate-400" />
-                          : <FaChevronRight className="w-3 h-3 text-slate-400" />
+                          ? <FaChevronDown className="h-3 w-3 shrink-0 text-blue-500" />
+                          : <FaChevronRight className="h-3 w-3 shrink-0 text-slate-300" />
                         }
-                        {row.retailer}
+                        <BrandAvatar name={row.retailer} size={22} />
+                        <span className="truncate" title={row.retailer}>{row.retailer}</span>
                       </div>
                     </td>
                     {brands.map(brand => {
                       const cell = row.brands[brand];
                       if (!cell) {
-                        return <td key={brand} className="border-r border-slate-100 px-3 py-2.5 text-center"><span className="text-slate-300 text-xs">&mdash;</span></td>;
+                        return <td key={brand} className="border-b border-slate-100 px-2 py-1.5 text-center group-hover/row:bg-slate-50/60"><span className="text-slate-300">·</span></td>;
                       }
                       return (
-                        <td key={brand} className="border-r border-slate-100 px-3 py-2.5 text-center">
-                          <div className="flex flex-col items-center gap-1">
-                            <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${getCellColor(cell.percentage)}`}>
-                              {cell.percentage}%
-                              <span className="ml-1 font-normal opacity-75">({cell.authorized}/{cell.total})</span>
-                            </span>
-                            <div className="w-full max-w-[80px] bg-slate-200 rounded-full h-1">
-                              <div className={`h-1 rounded-full ${getBarColor(cell.percentage)}`} style={{ width: `${cell.percentage}%` }} />
-                            </div>
+                        <td key={brand} className="border-b border-slate-100 px-2 py-1.5 text-center group-hover/row:bg-slate-50/60">
+                          <div
+                            className={`mx-auto flex max-w-[120px] flex-col items-center rounded-lg px-2 py-1 leading-tight ${heatClass(cell.percentage)}`}
+                            title={`${brand} at ${row.retailer}: ${cell.authorized} of ${cell.total} authorized`}
+                          >
+                            <span className="text-[13px] font-semibold tabular-nums">{cell.percentage}%</span>
+                            <span className="text-[10px] tabular-nums opacity-75">{cell.authorized}/{cell.total}</span>
                           </div>
                         </td>
                       );
@@ -304,15 +380,15 @@ export default function MasterScorecard({ apiUrl = '/api/master-scorecard', onCu
                   {/* Expanded detail row — product- and store-level breakdown */}
                   {isExpanded && (
                     <tr className="bg-slate-50/70">
-                      <td className="border-r border-slate-200 px-4 py-2 sticky left-0 bg-slate-50/70 z-10" />
+                      <td className="sticky left-0 z-10 border-b border-slate-100 bg-slate-50 px-4 py-2" />
                       {brands.map(brand => {
                         const cell = row.brands[brand];
                         if (!cell || ((!cell.products || cell.products.length === 0) && (!cell.stores || cell.stores.length === 0))) {
-                          return <td key={brand} className="border-r border-slate-100 px-3 py-2" />;
+                          return <td key={brand} className="border-b border-slate-100 px-3 py-2" />;
                         }
                         const stores = cell.stores || [];
                         return (
-                          <td key={brand} className="border-r border-slate-100 px-3 py-2 align-top">
+                          <td key={brand} className="border-b border-slate-100 px-3 py-2 align-top">
                             <div className="flex flex-col gap-2">
                               {cell.products && cell.products.length > 0 && (
                                 <div className="flex flex-col gap-1">
@@ -406,40 +482,6 @@ export default function MasterScorecard({ apiUrl = '/api/master-scorecard', onCu
         </table>
       </div>
 
-      {/* Legend */}
-      <div className="mt-6 p-4 bg-slate-50 rounded-lg">
-        <div className="text-sm font-medium text-slate-700 mb-2">Color Legend:</div>
-        <div className="flex items-center gap-4 flex-wrap">
-          {[
-            { color: 'bg-green-100 border-green-300', label: '80-100%' },
-            { color: 'bg-yellow-100 border-yellow-300', label: '50-79%' },
-            { color: 'bg-orange-100 border-orange-300', label: '25-49%' },
-            { color: 'bg-red-100 border-red-300', label: '0-24%' },
-          ].map(l => (
-            <div key={l.label} className="flex items-center gap-2">
-              <div className={`w-4 h-4 rounded border ${l.color}`} />
-              <span className="text-sm text-slate-600">{l.label}</span>
-            </div>
-          ))}
-          <div className="flex items-center gap-2">
-            <span className="text-slate-300 text-sm">&mdash;</span>
-            <span className="text-sm text-slate-600">Not carried</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-medium border border-dashed border-slate-400 text-slate-600 bg-transparent">dashed</span>
-            <span className="text-sm text-slate-600">Inherited from chain (no per-store status set)</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Info */}
-      <div className="mt-4 flex items-start gap-2 p-3 bg-blue-50 rounded-lg">
-        <FaInfoCircle className="text-blue-500 mt-0.5 flex-shrink-0" />
-        <div className="text-sm text-blue-700">
-          <strong>How to read:</strong> Columns = brands. Rows = customers. Cells show authorization % (authorized/total), combining parent product statuses with per-store authorizations from the subgrid.
-          Click any row to expand and see individual product statuses plus the store-by-store breakdown. Click headers to sort. Drag column edges to resize.
-        </div>
-      </div>
     </div>
   );
 }

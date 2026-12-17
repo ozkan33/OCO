@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '../../../../../lib/supabaseAdmin';
 import { getUserFromToken } from '../../../../../lib/apiAuth';
+import { capitalizeEmailPrefix } from '../../../../../lib/commentAuthors';
 import { logger } from '../../../../../lib/logger';
 import { updateCommentSchema } from '../../../../../lib/schemas';
 import { z } from 'zod';
@@ -90,7 +91,7 @@ export async function PUT(
       return NextResponse.json({ error: 'Comment not found or unauthorized' }, { status: 404 });
     }
 
-    const adminName = user.user_metadata?.name || user.email?.split('@')[0] || 'Admin';
+    const adminName = user.user_metadata?.name || (user.email ? capitalizeEmailPrefix(user.email) : 'Admin');
     await notifyBrandUsers({
       actionType: 'comment_updated',
       scorecardId: comment.scorecard_id,

@@ -160,7 +160,7 @@ export default function ActivityPage() {
   return (
     <div className="min-h-screen bg-slate-50">
       <AdminHeader />
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+      <main className="mx-auto max-w-[1600px] px-4 py-6 sm:px-8 sm:py-8">
         {/* Page Header */}
         <div className="flex items-center justify-between mb-6">
           <div>

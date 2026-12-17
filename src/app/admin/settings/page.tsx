@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import AdminHeader from '@/components/admin/AdminHeader';
-import { FiShield, FiSmartphone, FiCheck, FiX, FiInfo, FiKey, FiTrash2 } from 'react-icons/fi';
+import { FiShield, FiSmartphone, FiCheck, FiX, FiInfo, FiKey, FiTrash2, FiUser } from 'react-icons/fi';
 import { toast, Toaster } from 'sonner';
 import {
   isBiometricSupported,
@@ -15,6 +15,8 @@ import {
 export default function AdminSettingsPage() {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [displayName, setDisplayName] = useState('');
+  const [savingName, setSavingName] = useState(false);
 
   // 2FA state
   const [twoFAEnabled, setTwoFAEnabled] = useState(false);
@@ -35,6 +37,7 @@ export default function AdminSettingsPage() {
         if (!res.ok) { setLoading(false); return; }
         const data = await res.json();
         setUser(data.user);
+        setDisplayName(data.user?.name && data.user.name !== data.user.email ? data.user.name : '');
         // Check 2FA status
         const setupRes = await fetch('/api/auth/2fa/setup', { credentials: 'include' });
         if (setupRes.ok) {
@@ -115,6 +118,57 @@ export default function AdminSettingsPage() {
         <div className="mb-8">
           <h1 className="text-2xl font-bold text-slate-900">Settings</h1>
           <p className="text-sm text-slate-500 mt-1">Manage your account security and preferences.</p>
+        </div>
+
+        <div className="mb-6 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2">
+            <FiUser className="w-5 h-5 text-slate-600" />
+            <h2 className="text-base font-semibold text-slate-800">Profile</h2>
+          </div>
+          <form
+            className="px-6 py-5 space-y-3"
+            onSubmit={async e => {
+              e.preventDefault();
+              setSavingName(true);
+              try {
+                const res = await fetch('/api/auth/me', {
+                  method: 'PATCH',
+                  credentials: 'include',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ name: displayName }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) { toast.error(data.error || 'Could not update name'); return; }
+                setUser((u: any) => ({ ...u, name: data.user.name }));
+                setDisplayName(data.user.name);
+                toast.success('Name updated');
+              } finally {
+                setSavingName(false);
+              }
+            }}
+          >
+            <label htmlFor="display-name" className="block text-sm font-medium text-slate-700">Display name</label>
+            <p className="text-xs text-slate-500">Shown to clients and your team on notes, notifications and market visits.</p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                id="display-name"
+                type="text"
+                value={displayName}
+                onChange={e => setDisplayName(e.target.value)}
+                placeholder="First and last name"
+                maxLength={80}
+                autoComplete="name"
+                className="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <button
+                type="submit"
+                disabled={savingName || displayName.trim().length < 2 || displayName.trim() === user?.name}
+                className="px-4 py-2 text-sm font-medium text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {savingName ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </form>
         </div>
 
         {/* Security Section */}
