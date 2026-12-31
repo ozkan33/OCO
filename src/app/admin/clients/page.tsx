@@ -10,6 +10,12 @@ import { PageHeader, Segmented, btn } from '@/components/ui/kit';
 import { ALL_ROLES, Role, ROLE_LABELS } from '../../../../lib/rbac';
 
 // Admins are provisioned out-of-band; the admin UI only creates portal users.
+const ROLE_BADGE: Record<Role, string> = {
+  ADMIN: 'bg-slate-900 text-white',
+  KEY_ACCOUNT_MANAGER: 'bg-violet-50 text-violet-700',
+  FIELD_SALES_REP: 'bg-amber-50 text-amber-700',
+  BRAND: 'bg-blue-50 text-blue-700',
+};
 const ASSIGNABLE_ROLES = ALL_ROLES.filter(r => r !== Role.ADMIN);
 
 interface Assignment { scorecardId: string; productColumns: string[]; }
@@ -19,7 +25,7 @@ interface LatestSummary {
   generated_by: 'cron' | 'manual';
 }
 interface BrandUser {
-  id: string; brand_name: string; contact_name: string; email: string;
+  id: string; brand_name: string; contact_name: string; email: string; role: Role | null;
   is_active: boolean; must_change_password: boolean; created_at: string; last_login: string | null;
   assignments: { scorecard_id: string; product_columns: string[]; brand_name: string }[];
   latest_summary: LatestSummary | null;
@@ -33,10 +39,10 @@ export default function ClientsPage() {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [brandUsers, setBrandUsers] = useState<BrandUser[]>([]);
-  // Internal (3B) accounts are created without a brand; everyone else is a client.
   const [audience, setAudience] = useState<'clients' | 'team'>('clients');
-  const teamUsers = brandUsers.filter(u => !u.brand_name);
-  const clientUsers = brandUsers.filter(u => !!u.brand_name);
+  const isTeam = (u: BrandUser) => (u.role ? u.role !== Role.BRAND : !u.brand_name);
+  const teamUsers = brandUsers.filter(isTeam);
+  const clientUsers = brandUsers.filter(u => !isTeam(u));
   const visibleUsers = audience === 'team' ? teamUsers : clientUsers;
   const [scorecards, setScorecards] = useState<Scorecard[]>([]);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -301,7 +307,7 @@ export default function ClientsPage() {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
         body: JSON.stringify({
           email: formEmail, contactName: formName, brandName: formBrand,
-          tempPassword: formPassword, role: formRole, scorecardAssignments: formAssignments,
+          tempPassword: formPassword, role: formRole, scorecardAssignments: formRole === Role.BRAND ? formAssignments : [],
         }),
       });
       if (!res.ok) { const d = await res.json(); setError(d.error || 'Failed'); setSubmitting(false); return; }
@@ -313,6 +319,9 @@ export default function ClientsPage() {
     } catch { setError('Failed to create user.'); }
     setSubmitting(false);
   };
+
+  const editingUser = brandUsers.find(u => u.id === showEditModal);
+  const editingTeam = !!editingUser && isTeam(editingUser);
 
   const openEditModal = (bu: BrandUser) => {
     setFormName(bu.contact_name);
@@ -332,6 +341,7 @@ export default function ClientsPage() {
     if (!showEditModal) return;
     setError(null);
     if (!formName.trim()) { setError('Contact name is required.'); return; }
+    if (!editingTeam && !formBrand) { setError('Choose a brand for this client.'); return; }
     if (editResetPassword && editNewPassword.length < 8) { setError('New password must be at least 8 characters.'); return; }
     setSubmitting(true);
     try {
@@ -340,7 +350,7 @@ export default function ClientsPage() {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
         body: JSON.stringify({
           contactName: formName, brandName: formBrand, isActive: editIsActive,
-          scorecardAssignments: formAssignments,
+          scorecardAssignments: editingTeam ? undefined : formAssignments,
         }),
       });
       if (!res.ok) { const d = await res.json(); setError(d.error || 'Update failed'); setSubmitting(false); return; }
@@ -351,7 +361,7 @@ export default function ClientsPage() {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
           body: JSON.stringify({ newPassword: editNewPassword }),
         });
-        if (!pwRes.ok) { setError('Profile updated but password reset failed.'); }
+        if (!pwRes.ok) { setError('The other changes were saved, but the password was not reset. Please try again.'); setSubmitting(false); return; }
       }
 
       // Refresh list
@@ -508,16 +518,17 @@ export default function ClientsPage() {
               <tr className="border-b border-slate-100 bg-slate-50 whitespace-nowrap">
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase">Brand</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase">Contact</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase">Account type</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase">Scorecards</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase">Status</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase">Last Login</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase">Weekly Summary</th>
+                {audience === 'clients' && <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase">Weekly Summary</th>}
                 <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase">Actions</th>
               </tr>
             </thead>
             <tbody>
               {visibleUsers.length === 0 ? (
-                <tr><td colSpan={7} className="px-4 py-12 text-center text-slate-400">{audience === 'team' ? 'No team accounts yet.' : 'No brand clients yet. Click \u201cAdd client\u201d to create one.'}</td></tr>
+                <tr><td colSpan={8} className="px-4 py-12 text-center text-slate-400">{audience === 'team' ? 'No team accounts yet.' : 'No brand clients yet. Click \u201cAdd client\u201d to create one.'}</td></tr>
               ) : (() => {
                 // Sort so same-brand users are adjacent, then contact name.
                 // The summary is brand-scoped in the DB, so every row of the
@@ -576,7 +587,12 @@ export default function ClientsPage() {
                       <div className="font-medium text-slate-800">{bu.contact_name}</div>
                       <div className="text-xs text-slate-500">{bu.email}</div>
                     </td>
-                    <td className="px-4 py-3 text-slate-500">{bu.assignments?.length || 0}</td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${bu.role ? ROLE_BADGE[bu.role] : 'bg-rose-50 text-rose-700'}`}>
+                        {bu.role ? ROLE_LABELS[bu.role] : 'No role'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-slate-500">{bu.role === Role.KEY_ACCOUNT_MANAGER || bu.role === Role.ADMIN ? 'All' : bu.role === Role.FIELD_SALES_REP ? 'None' : bu.assignments?.length || 0}</td>
                     <td className="px-4 py-3">
                       {bu.is_active
                         ? bu.must_change_password
@@ -585,6 +601,7 @@ export default function ClientsPage() {
                         : <span className="text-xs font-medium text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">Inactive</span>}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-400 whitespace-nowrap">{bu.last_login ? new Date(bu.last_login).toLocaleDateString() : 'Never'}</td>
+                    {audience === 'clients' && (
                     <td className="px-4 py-3 whitespace-nowrap">
                         <div className="flex flex-col items-start gap-1.5">
                           <span
@@ -616,9 +633,11 @@ export default function ClientsPage() {
                           </button>
                         </div>
                     </td>
+                    )}
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
                         <button onClick={() => viewSessions(bu.id)} className={`transition-colors p-1.5 rounded-md ${selectedUserSessions === bu.id ? 'text-blue-600 bg-blue-50' : 'text-slate-400 hover:text-blue-600 hover:bg-slate-100'}`} title="Login History"><FiClock className="w-4 h-4" /></button>
+                        {audience === 'clients' && (<>
                         <button
                           onClick={() => handleRegenerateSummary(bu.brand_name)}
                           disabled={isThisBrandRegenerating}
@@ -654,6 +673,7 @@ export default function ClientsPage() {
                             <FiMail className="w-4 h-4" />
                           )}
                         </button>
+                        </>)}
                         <button onClick={() => openEditModal(bu)} className="text-slate-400 hover:text-blue-600 hover:bg-slate-100 transition-colors p-1.5 rounded-md" title="Edit"><FiEdit2 className="w-4 h-4" /></button>
                         <span className="mx-1 h-5 w-px bg-slate-200" aria-hidden="true" />
                         {bu.is_active
@@ -666,7 +686,7 @@ export default function ClientsPage() {
                   </tr>
                   {selectedUserSessions === bu.id && (
                     <tr>
-                      <td colSpan={7} className="px-4 py-3 bg-slate-50">
+                      <td colSpan={8} className="px-4 py-3 bg-slate-50">
                         <div className="border border-slate-200 rounded-lg overflow-hidden">
                           <div className="px-4 py-2 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
                             <h4 className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Login History — {bu.contact_name}</h4>
@@ -992,7 +1012,7 @@ export default function ClientsPage() {
                   </div>
                 </div>
 
-                {/* Scorecard Assignments */}
+                {formRole === Role.BRAND && (
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">Assign Scorecards</label>
                   {scorecards.length === 0 ? (
@@ -1031,6 +1051,7 @@ export default function ClientsPage() {
                     </div>
                   )}
                 </div>
+                )}
 
                 {error && <p className="text-sm text-red-600 font-medium">{error}</p>}
 
@@ -1051,15 +1072,15 @@ export default function ClientsPage() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto" role="dialog" aria-modal="true">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">Edit Client</h2>
+              <h2 className="text-lg font-bold text-slate-900">{editingTeam ? 'Edit team member' : 'Edit client'}</h2>
               <button onClick={() => { setShowEditModal(null); resetForm(); }} className="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
             </div>
             <div className="px-6 py-5 space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Brand</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Brand{editingTeam && <span className="font-normal text-slate-400"> (optional)</span>}</label>
                   <select value={formBrand} onChange={e => setFormBrand(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
-                    <option value="">Select brand...</option>
+                    <option value="">{editingTeam ? 'No brand' : 'Select brand...'}</option>
                     {brands.map(b => <option key={b} value={b}>{b}</option>)}
                   </select>
                 </div>
@@ -1126,7 +1147,7 @@ export default function ClientsPage() {
                 )}
               </div>
 
-              {/* Scorecard Assignments */}
+              {!editingTeam && (
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-2">Scorecard Access</label>
                 <div className="space-y-2 max-h-48 overflow-y-auto border border-slate-200 rounded-lg p-3">
@@ -1164,6 +1185,7 @@ export default function ClientsPage() {
                   })}
                 </div>
               </div>
+              )}
 
               {error && <p className="text-sm text-red-600 font-medium">{error}</p>}
 
