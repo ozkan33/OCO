@@ -397,7 +397,7 @@ export default function AdminHome() {
                 <ul className="divide-y divide-slate-100">
                   {stats.brands.slice(0, 10).map(b => (
                     <li key={b.id}>
-                      <Link href={`/admin/dashboard?scorecard=${encodeURIComponent(b.id)}`} className="group flex items-center gap-4 rounded-xl px-3 py-3 hover:bg-slate-50">
+                      <Link href={`/admin/brands/${b.id}`} className="group flex items-center gap-4 rounded-xl px-3 py-3 hover:bg-slate-50">
                         <BrandAvatar name={b.title} size={40} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-semibold text-slate-900">{b.title}</span>

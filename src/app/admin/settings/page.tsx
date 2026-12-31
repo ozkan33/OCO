@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import AdminHeader from '@/components/admin/AdminHeader';
 import { FiShield, FiSmartphone, FiCheck, FiX, FiInfo, FiKey, FiTrash2, FiUser } from 'react-icons/fi';
-import { toast, Toaster } from 'sonner';
+import { toast } from 'sonner';
 import {
   isBiometricSupported,
   enrollPasskey,
@@ -109,7 +109,6 @@ export default function AdminSettingsPage() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Toaster position="top-right" richColors />
 
       <AdminHeader />
 

@@ -3,7 +3,7 @@ import { DataGrid, type Column, type SortColumn, type RenderEditCellProps } from
 import 'react-data-grid/lib/styles.css';
 
 import { useRouter } from 'next/navigation';
-import { Toaster, toast } from 'sonner';
+import { toast } from 'sonner';
 import { useScoreCardAutoSave } from '../../hooks/useAutoSave';
 import { useDeltaTracker } from '../../hooks/useDeltaTracker';
 import { useRealtimeScorecard } from '../../hooks/useRealtimeScorecard';
@@ -75,11 +75,15 @@ interface AdminDataGridProps {
   userRole: string;
   navigateToRef?: React.MutableRefObject<((payload: NavigateToPayload) => void) | null>;
   refreshCommentsRef?: React.MutableRefObject<((scorecardId: string) => void) | null>;
+  // Shows just this scorecard, without the sidebar (brand pages).
+  lockedScorecardId?: string;
+  // Saves any pending edits; call it before unmounting the grid.
+  flushRef?: React.MutableRefObject<(() => Promise<void>) | null>;
 }
 
 
 
-export default function AdminDataGrid({ userRole, navigateToRef, refreshCommentsRef }: AdminDataGridProps) {
+export default function AdminDataGrid({ userRole, navigateToRef, refreshCommentsRef, lockedScorecardId, flushRef }: AdminDataGridProps) {
   const router = useRouter();
 
   // Remove/hide Retailers from dataCategories
@@ -150,7 +154,7 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
     }
     return initial;
   });
-  const [selectedCategory, setSelectedCategory] = useState<string>('master-scorecard');
+  const [selectedCategory, setSelectedCategory] = useState<string>(lockedScorecardId ?? 'master-scorecard');
   const selectedCategoryRef = useRef(selectedCategory);
   selectedCategoryRef.current = selectedCategory;
   const [lastSelectedScorecardId, setLastSelectedScorecardId] = useState<string | null>(null);
@@ -430,6 +434,12 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
   React.useEffect(() => {
     if (saveStatus === 'saved') suppressEcho();
   }, [saveStatus, suppressEcho]);
+
+  React.useEffect(() => {
+    if (!flushRef) return;
+    flushRef.current = async () => { if (hasUnsavedChanges) await forceSave(); };
+    return () => { flushRef.current = null; };
+  }, [flushRef, hasUnsavedChanges, forceSave]);
 
   // Warn user if they try to close tab/navigate away with unsaved changes
   React.useEffect(() => {
@@ -1496,9 +1506,10 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
           }));
           const sortedLocal = filteredLocalScorecards.sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
           setScorecards(sortedLocal);
-          if (sortedLocal.length > 0) {
-            setEditingScoreCard(sortedLocal[0]);
-            setSelectedCategory(sortedLocal[0].id);
+          const first = lockedScorecardId ? sortedLocal.find(s => s.id === lockedScorecardId) : sortedLocal[0];
+          if (first) {
+            setEditingScoreCard(first);
+            setSelectedCategory(first.id);
           }
         }
       } catch (error) {
@@ -1517,9 +1528,10 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
             })
         }));
         setScorecards(filteredLocalScorecards);
-        if (filteredLocalScorecards.length > 0) {
-          setEditingScoreCard(filteredLocalScorecards[0]);
-          setSelectedCategory(filteredLocalScorecards[0].id);
+        const first = lockedScorecardId ? filteredLocalScorecards.find(s => s.id === lockedScorecardId) : filteredLocalScorecards[0];
+        if (first) {
+          setEditingScoreCard(first);
+          setSelectedCategory(first.id);
         }
       }
     };
@@ -1839,7 +1851,6 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
 
   return (
     <AdminGridProvider value={gridContextValue}>
-      <Toaster position="top-right" richColors />
       <style jsx global>{`
         .rdg-cell:focus, .rdg-cell.rdg-cell-selected {
           outline: none !important;
@@ -1866,8 +1877,8 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
         /* Add this to your global CSS (e.g., in globals.css or a style tag): */
         /* .custom-col-editing { background: #fff; box-shadow: 0 0 0 2px #2563eb; border-radius: 6px; } */
       `}</style>
-      <div className="flex h-dvh w-full">
-        <ScorecardSidebar
+      <div className={`flex w-full ${lockedScorecardId ? 'h-[calc(100dvh-150px)] min-h-[480px]' : 'h-dvh'}`}>
+        {!lockedScorecardId && <ScorecardSidebar
           scorecards={scorecards}
           selectedCategory={selectedCategory}
           sidebarCollapsed={sidebarCollapsed}
@@ -1885,7 +1896,7 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
           onDeleteScoreCard={(id) => setConfirmDelete({ type: 'scorecard', id })}
           onCollapse={() => setSidebarCollapsed(true)}
           onExpand={() => setSidebarCollapsed(false)}
-        />
+        />}
 
         {/* Main Content */}
         <main className="flex-1 h-full flex flex-col p-3 sm:p-6 overflow-auto bg-slate-50">

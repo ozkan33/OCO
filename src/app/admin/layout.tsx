@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Toaster } from 'sonner';
 import AdminInstallBanner from '@/components/pwa/AdminInstallBanner';
 
 /**
@@ -12,6 +13,7 @@ import AdminInstallBanner from '@/components/pwa/AdminInstallBanner';
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
     <>
+      <Toaster position="top-right" richColors closeButton />
       <AdminInstallBanner />
       <div className="pb-[calc(56px+env(safe-area-inset-bottom))] sm:pb-0 sm:pl-[76px]">{children}</div>
     </>

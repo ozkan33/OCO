@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Toaster } from 'sonner';
 import { FiPlus } from 'react-icons/fi';
 import MarketVisitUpload from '@/components/admin/MarketVisitUpload';
 import MarketVisitGallery from '@/components/admin/MarketVisitGallery';
@@ -61,7 +60,6 @@ export default function MarketVisitsPage() {
           }}
         />
       </Drawer>
-      <Toaster position="top-right" richColors closeButton />
     </div>
   );
 }

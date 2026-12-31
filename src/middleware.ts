@@ -90,7 +90,7 @@ async function tryRefresh(
 }
 
 const FSR_PAGES = ['/admin/market-visits', '/admin/tasks'];
-const KAM_PAGES = ['/admin/dashboard', '/admin/market-visits', '/admin/retailers', '/admin/tasks'];
+const KAM_PAGES = ['/admin/brands', '/admin/category-reviews', '/admin/listings', '/admin/promotions', '/admin/dashboard', '/admin/distributors', '/admin/market-visits', '/admin/retailers', '/admin/tasks'];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

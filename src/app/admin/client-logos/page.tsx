@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { FiTrash2, FiUpload, FiMoreVertical, FiExternalLink, FiEdit2, FiCheck, FiX, FiDownloadCloud, FiGlobe } from 'react-icons/fi';
-import { toast, Toaster } from 'sonner';
+import { toast } from 'sonner';
 import AdminHeader from '@/components/admin/AdminHeader';
 import { RETAILERS, retailerFaviconForUrl } from '@/lib/retailerLogos';
 
@@ -372,7 +372,6 @@ export default function LogosAdminPage() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Toaster position="top-right" richColors />
       <AdminHeader />
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8">

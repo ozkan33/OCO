@@ -7,6 +7,7 @@ import { format, differenceInCalendarDays } from 'date-fns';
 import { toast } from 'sonner';
 import EditableColumnHeader from './EditableColumnHeader';
 import BrandAvatar from './BrandAvatar';
+import RouteEditCell from './RouteEditCell';
 import { productStatusOptions, statusIcons, priorityOptions, contactOptions } from './constants';
 import type { PickerState } from './types';
 import { matchChain, strictKey, suggestAlternative } from './chainNameUtils';
@@ -253,16 +254,7 @@ export function useColumnDefinitions({
     },
     // Route To Market column
     {
-      key: 'route_to_market', name: 'Route To Market', editable: true, sortable: true, isDefault: true, renderEditCell: ({ row, column, onRowChange }: RenderEditCellProps<Row>) => (
-        <input
-          type="text"
-          defaultValue={row[column.key] !== undefined ? String(row[column.key]) : ''}
-          onChange={e => onRowChange({ ...row, [column.key]: e.target.value })}
-          className="w-full h-full px-2 py-1"
-          autoFocus
-          placeholder="Enter route to market"
-        />
-      )
+      key: 'route_to_market', name: 'Route To Market', editable: true, sortable: true, isDefault: true, renderEditCell: (props: RenderEditCellProps<Row>) => <RouteEditCell {...props} />
     },
     {
       key: 'hq_location', name: 'HQ Location', editable: true, sortable: true, isDefault: true, renderEditCell: ({ row, column, onRowChange }: RenderEditCellProps<Row>) => (
@@ -292,16 +284,7 @@ export function useColumnDefinitions({
     name: 'RouteToMarket',
     editable: true,
     sortable: true,
-    renderEditCell: ({ row, column, onRowChange }) => (
-      <input
-        type="text"
-        defaultValue={row[column.key] !== undefined ? String(row[column.key]) : ''}
-        onChange={e => onRowChange({ ...row, [column.key]: e.target.value })}
-        className="w-full h-full px-2 py-1"
-        autoFocus
-        placeholder="Enter route to market"
-      />
-    )
+    renderEditCell: (props: RenderEditCellProps<Row>) => <RouteEditCell {...props} />
   };
   // Helper to get cell position
   function getCellPosition(rowIdx: number, colIdx: number) {
@@ -678,6 +661,9 @@ export function useColumnDefinitions({
     }
     // Default: fallback to text input
     const canEditDefault = (userRole === 'ADMIN' || userRole === 'KEY_ACCOUNT_MANAGER') && col.key !== 'id' && col.key !== 'delete';
+    if (col.key === 'route_to_market' && canEditDefault) {
+      return { ...col, editable: true, renderEditCell: (props: RenderEditCellProps<Row>) => <RouteEditCell {...props} /> };
+    }
     return {
       ...col,
       editable: canEditDefault,
