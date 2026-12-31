@@ -158,24 +158,24 @@ export function useAutoSave<T>(
 
   // ── Reset when switching scorecards ────────────────────────────────────────
   useEffect(() => {
-    if (resetKey !== undefined) {
-      // Cancel any pending debounce or retry timer
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    // An undefined key means nothing is open (e.g. Master Scorecard). It must reset
+    // too, or the switch to empty data counts as an edit that can never be saved.
+    // Cancel any pending debounce or retry timer
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
 
-      const resetSerialized = resetValue !== undefined
-        ? ((() => { try { return JSON.stringify(resetValue); } catch { return ''; } })())
-        : serializedData;
-      lastDataRef.current = resetSerialized;
-      isInitialRender.current = true; // treat next render as initial
-      retryCountRef.current = 0;
-      pendingSaveRef.current = null;
-      isSavingRef.current = false;
+    const resetSerialized = resetValue !== undefined
+      ? ((() => { try { return JSON.stringify(resetValue); } catch { return ''; } })())
+      : serializedData;
+    lastDataRef.current = resetSerialized;
+    isInitialRender.current = true; // treat next render as initial
+    retryCountRef.current = 0;
+    pendingSaveRef.current = null;
+    isSavingRef.current = false;
 
-      // Reset status so the new scorecard starts clean
-      setStatus('saved');
-      setHasUnsavedChanges(false);
-      setError(null);
-    }
+    // Reset status so the new scorecard starts clean
+    setStatus('saved');
+    setHasUnsavedChanges(false);
+    setError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey]);
 
