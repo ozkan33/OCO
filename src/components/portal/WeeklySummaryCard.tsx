@@ -91,11 +91,10 @@ function renderMarkdown(md: string) {
 
 export default function WeeklySummaryCard({ summary }: { summary: WeeklySummary | null }) {
   if (!summary) return null;
-  const { visitCount = 0, storeCount = 0, statusChangeCount = 0 } = summary.stats;
 
   return (
     <section className="rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/40 shadow-sm overflow-hidden">
-      <div className="px-5 py-4 flex items-start justify-between gap-4 border-b border-blue-100/80">
+      <div className="px-5 py-4 border-b border-blue-100/80">
         <div>
           <div className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-blue-700 font-semibold">
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -111,29 +110,8 @@ export default function WeeklySummaryCard({ summary }: { summary: WeeklySummary 
           </div>
           <h3 className="text-lg font-bold text-slate-900 mt-0.5">{formatWeekRange(summary.weekOf)}</h3>
         </div>
-        <div className="hidden sm:flex items-center gap-3 text-center">
-          <Stat value={visitCount} label={visitCount === 1 ? 'visit' : 'visits'} />
-          <div className="h-8 w-px bg-blue-100" />
-          <Stat value={storeCount} label={storeCount === 1 ? 'store' : 'stores'} />
-          <div className="h-8 w-px bg-blue-100" />
-          <Stat value={statusChangeCount} label="status updates" />
-        </div>
-      </div>
-      <div className="px-5 py-5 sm:hidden flex items-center justify-around border-b border-blue-100/80">
-        <Stat value={visitCount} label={visitCount === 1 ? 'visit' : 'visits'} />
-        <Stat value={storeCount} label={storeCount === 1 ? 'store' : 'stores'} />
-        <Stat value={statusChangeCount} label="status updates" />
       </div>
       <div className="px-5 py-5">{renderMarkdown(summary.markdown)}</div>
     </section>
-  );
-}
-
-function Stat({ value, label }: { value: number; label: string }) {
-  return (
-    <div>
-      <div className="text-lg font-bold text-slate-900 leading-none">{value}</div>
-      <div className="text-[11px] uppercase tracking-wider text-slate-500 mt-1">{label}</div>
-    </div>
   );
 }

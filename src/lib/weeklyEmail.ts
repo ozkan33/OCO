@@ -6,7 +6,7 @@
 //   - /api/cron/weekly-summary              (automatic, after generation)
 //
 // The email is deliberately short: the full recap lives in the portal. Email
-// body shows the opening paragraph + key stats + a big "Open your dashboard"
+// body shows the opening paragraph + a big "Open your dashboard"
 // button so clients who skim on mobile still get the signal.
 
 import { Resend } from 'resend';
@@ -94,14 +94,10 @@ export function buildWeeklyEmailHtml(params: {
   contactName: string;
   weekOf: string;
   summaryMd: string;
-  stats: { visitCount?: number; storeCount?: number; statusChangeCount?: number; scorecardNoteCount?: number };
   portalUrl: string;
 }): { html: string; text: string; subject: string } {
-  const { brandName, contactName, weekOf, summaryMd, stats, portalUrl } = params;
+  const { brandName, contactName, weekOf, summaryMd, portalUrl } = params;
   const weekRange = formatWeekRange(weekOf);
-  const visitCount = stats.visitCount || 0;
-  const storeCount = stats.storeCount || 0;
-  const statusChangeCount = stats.statusChangeCount || 0;
 
   const subject = `Your week in review · ${brandName} · ${weekRange}`;
 
@@ -142,28 +138,6 @@ export function buildWeeklyEmailHtml(params: {
                 <div style="font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#2563eb">Your week in review</div>
                 <h1 style="margin:4px 0 0;font-size:22px;font-weight:700;color:#0f172a">${escapeHtml(brandName)} — ${escapeHtml(weekRange)}</h1>
                 <div style="margin-top:4px;font-size:13px;color:#64748b">Hi ${escapeHtml(contactName)}, here's what moved this week.</div>
-              </td>
-            </tr>
-
-            <!-- Stats -->
-            <tr>
-              <td style="padding:12px 24px 4px">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px">
-                  <tr>
-                    <td align="center" style="padding:14px 8px">
-                      <div style="font-size:20px;font-weight:700;color:#0f172a;line-height:1">${visitCount}</div>
-                      <div style="font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#64748b;margin-top:4px">${visitCount === 1 ? 'visit' : 'visits'}</div>
-                    </td>
-                    <td align="center" style="padding:14px 8px;border-left:1px solid #e2e8f0">
-                      <div style="font-size:20px;font-weight:700;color:#0f172a;line-height:1">${storeCount}</div>
-                      <div style="font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#64748b;margin-top:4px">${storeCount === 1 ? 'store' : 'stores'}</div>
-                    </td>
-                    <td align="center" style="padding:14px 8px;border-left:1px solid #e2e8f0">
-                      <div style="font-size:20px;font-weight:700;color:#0f172a;line-height:1">${statusChangeCount}</div>
-                      <div style="font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#64748b;margin-top:4px">status updates</div>
-                    </td>
-                  </tr>
-                </table>
               </td>
             </tr>
 
@@ -289,7 +263,7 @@ export async function sendWeeklySummaryEmail(
 
   const { data: summary, error: sumErr } = await supabaseAdmin
     .from('weekly_summaries')
-    .select('brand_name, week_of, summary_md, stats, email_sent_to')
+    .select('brand_name, week_of, summary_md, email_sent_to')
     .eq('brand_name', brandName)
     .eq('week_of', weekOf)
     .maybeSingle();
@@ -318,7 +292,6 @@ export async function sendWeeklySummaryEmail(
       contactName: recipient.name,
       weekOf: summary.week_of,
       summaryMd: summary.summary_md,
-      stats: summary.stats || {},
       portalUrl: PORTAL_URL,
     });
 
