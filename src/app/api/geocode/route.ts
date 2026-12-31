@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       address: parts.length >= 2 ? parts.join(', ') : data.display_name,
       fullAddress: data.display_name,
-      storeName: addr.shop || addr.supermarket || addr.retail || addr.building || null,
+      storeName: addr.shop || addr.supermarket || addr.retail || null,
       // Structured address fields — used downstream to fuzzy-match against
       // chain_stores (e.g. GPS lands at "220 West St" but Store Data has
       // "225 West St" for the same Cub Foods).

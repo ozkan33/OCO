@@ -1,20 +1,12 @@
-// Find a previously-visited store near the given coords. GPS from "use
-// current location" can drift to a neighboring house number, so exact-address
-// matching would miss — this is a proximity lookup against past visits.
-export async function findNearbyStore(
-  lat: number,
-  lng: number,
-): Promise<{ storeName: string; distanceM: number } | null> {
+import type { VisitedStore } from './storeChoices';
+
+// Previously visited stores near the given coords, closest first.
+export async function findNearbyStores(lat: number, lng: number): Promise<VisitedStore[]> {
   try {
-    const res = await fetch(
-      `/api/market-visits/nearby-store?lat=${lat}&lng=${lng}`,
-      { credentials: 'include' },
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!data?.storeName) return null;
-    return { storeName: data.storeName, distanceM: data.distanceM ?? 0 };
+    const res = await fetch(`/api/market-visits/nearby-store?lat=${lat}&lng=${lng}`, { credentials: 'include' });
+    if (!res.ok) return [];
+    return (await res.json())?.stores ?? [];
   } catch {
-    return null;
+    return [];
   }
 }
