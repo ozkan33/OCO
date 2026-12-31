@@ -44,6 +44,8 @@ interface PivotData {
 interface MasterScorecardProps {
   /** Override the API endpoint (e.g. "/api/portal/master-scorecard" for brand users) */
   apiUrl?: string;
+  /** Fill a flex-column parent so the table is the only thing that scrolls. */
+  fillHeight?: boolean;
   onCustomerClick?: (customerId: string) => void;
   selectedScorecardId?: string;
   availableScorecards?: { id: string; title: string }[];
@@ -84,7 +86,7 @@ function heatClass(pct: number): string {
   return 'bg-rose-50 text-rose-700';
 }
 
-export default function MasterScorecard({ apiUrl = '/api/master-scorecard', onCustomerClick }: MasterScorecardProps) {
+export default function MasterScorecard({ apiUrl = '/api/master-scorecard', fillHeight, onCustomerClick }: MasterScorecardProps) {
   const [data, setData] = useState<PivotData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -231,8 +233,8 @@ export default function MasterScorecard({ apiUrl = '/api/master-scorecard', onCu
   const coverage = totalPlacements ? Math.round((totalAuth / totalPlacements) * 100) : 0;
 
   return (
-    <div className="space-y-4">
-      <section className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+    <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col gap-4' : 'space-y-4'}>
+      <section className="shrink-0 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
         <div className="flex flex-col gap-4 2xl:flex-row 2xl:items-center">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
             <div className="min-w-0 lg:w-[240px] lg:shrink-0">
@@ -297,7 +299,7 @@ export default function MasterScorecard({ apiUrl = '/api/master-scorecard', onCu
         </div>
       </section>
 
-      <div className="overflow-auto rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]" style={{ maxHeight: 'calc(100dvh - 300px)', minHeight: 320 }}>
+      <div className="overflow-auto rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]" style={{ maxHeight: fillHeight ? undefined : 'calc(100dvh - 300px)', minHeight: 320 }}>
         <table className="border-separate border-spacing-0" style={{ minWidth: '100%' }}>
           <thead>
             <tr>
