@@ -1877,7 +1877,7 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
         /* Add this to your global CSS (e.g., in globals.css or a style tag): */
         /* .custom-col-editing { background: #fff; box-shadow: 0 0 0 2px #2563eb; border-radius: 6px; } */
       `}</style>
-      <div className={`flex w-full ${lockedScorecardId ? 'h-[calc(100dvh-150px)] min-h-[480px]' : 'h-dvh'}`}>
+      <div className={`flex w-full ${lockedScorecardId ? 'h-[calc(100dvh-150px)] min-h-[480px]' : 'h-dvh sm:h-[calc(100dvh-57px-env(safe-area-inset-top))]'}`}>
         {!lockedScorecardId && <ScorecardSidebar
           scorecards={scorecards}
           selectedCategory={selectedCategory}
@@ -1930,6 +1930,7 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
           {/* Master Scorecard */}
           {selectedCategory === 'master-scorecard' && (
             <MasterScorecard
+              fillHeight
               key={`master-${scorecards.length}-${scorecards.map(sc => sc.lastModified).join('-')}`} // Force refresh when scorecards change
               selectedScorecardId={lastSelectedScorecardId || (scorecards.length > 0 ? scorecards[0].id : undefined)}
               availableScorecards={scorecards
