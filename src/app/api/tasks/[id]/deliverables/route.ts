@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { supabaseAdmin } from '../../../../../../lib/supabaseAdmin';
 import { assertStaffAssignees, canManageAny, deliverableSchema, handleTaskRoute, HttpError, loadTaskFor, requireStaff } from '../../../../../../lib/tasks';
+import { notifyTask } from '../../../../../../lib/taskNotifications';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -13,12 +14,13 @@ async function load(request: Request, { params }: Ctx) {
 
 export async function POST(request: Request, ctx: Ctx) {
   return handleTaskRoute(async () => {
-    const { task, canEdit } = await load(request, ctx);
+    const { actor, task, canEdit } = await load(request, ctx);
     if (!canEdit) throw new HttpError(403, 'Forbidden');
     const d = deliverableSchema.parse(await request.json());
     await assertStaffAssignees([d.assigneeId]);
     const { error } = await supabaseAdmin.from('task_deliverables').insert({ task_id: task.id, title: d.title, assignee_id: d.assigneeId, priority: d.priority });
     if (error) throw error;
+    await notifyTask('task_assigned', task, actor.id, [d.assigneeId]);
     return NextResponse.json({ ok: true }, { status: 201 });
   });
 }

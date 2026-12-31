@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { Role } from '../../../../lib/rbac';
 import { assertStaffAssignees, brandNameFor, canManageAny, canSeeTask, createTaskSchema, handleTaskRoute, HttpError, listTeam, requireStaff } from '../../../../lib/tasks';
+import { notifyTask } from '../../../../lib/taskNotifications';
 import type { Task, TaskListResponse } from '../../../../lib/taskTypes';
 
 const PAGE = 1000;
@@ -64,6 +65,7 @@ export async function POST(request: Request) {
         throw dErr;
       }
     }
+    await notifyTask('task_assigned', { id: task.id, title: input.title, brand_name: brand }, actor.id, input.deliverables.map(d => d.assigneeId));
     return NextResponse.json({ id: task.id }, { status: 201 });
   });
 }

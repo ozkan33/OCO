@@ -1,14 +1,16 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { isTaskAlert, OPEN_TASK_EVENT } from '../../../lib/taskTypes';
 
 interface Notification {
   id: string;
   actor_name: string;
   actor_brand?: string | null;
   action_type: string;
-  scorecard_id: string;
-  scorecard_name: string;
+  scorecard_id: string | null;
+  scorecard_name: string | null;
   row_id: string;
   row_name: string;
   parent_row_id?: string | null;
@@ -22,6 +24,12 @@ interface NotificationBellProps {
   onNotificationClick?: (payload: { scorecardId: string; rowId: string; storeName?: string | null }) => void;
   onNewActivity?: (scorecardIds: string[]) => void;
 }
+
+const ACTION_TEXT: Record<string, string> = {
+  comment_updated: ' edited a note on ',
+  task_assigned: ' assigned you a task: ',
+  task_update: ' posted an update on ',
+};
 
 function capitalizeName(name: string): string {
   return name.replace(/\b\p{L}/gu, c => c.toUpperCase());
@@ -43,6 +51,8 @@ function timeAgo(dateStr: string): string {
 }
 
 export default function NotificationBell({ onNotificationClick, onNewActivity }: NotificationBellProps) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
@@ -157,6 +167,12 @@ export default function NotificationBell({ onNotificationClick, onNewActivity }:
       await markAsRead([notif.id]);
     }
     setIsOpen(false);
+    if (isTaskAlert(notif.action_type)) {
+      if (pathname === '/admin/tasks') window.dispatchEvent(new CustomEvent(OPEN_TASK_EVENT, { detail: notif.row_id }));
+      else router.push(`/admin/tasks?task=${notif.row_id}`);
+      return;
+    }
+    if (!notif.scorecard_id) return;
     onNotificationClick?.({
       scorecardId: notif.scorecard_id,
       rowId: notif.row_id,
@@ -245,13 +261,11 @@ export default function NotificationBell({ onNotificationClick, onNewActivity }:
                     <p className="text-sm text-slate-700 leading-snug">
                       <span className="font-semibold text-slate-900">{capitalizeName(notif.actor_name)}</span>
                       {notif.actor_brand && <span className="text-slate-400"> ({notif.actor_brand})</span>}
-                      {notif.action_type === 'comment_updated'
-                        ? ' edited a note on '
-                        : ' added a note on '}
+                      {ACTION_TEXT[notif.action_type] ?? ' added a note on '}
                       <span className="font-medium text-slate-800">{notif.row_name}</span>
                     </p>
                     <p className="text-xs text-slate-400 mt-0.5 truncate">
-                      {notif.scorecard_name}
+                      {notif.scorecard_name || (isTaskAlert(notif.action_type) ? 'Task' : '')}
                     </p>
                     <p className="text-xs text-slate-400 mt-0.5">{timeAgo(notif.created_at)}</p>
                   </div>

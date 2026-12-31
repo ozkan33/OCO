@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { supabaseAdmin } from '../../../../../../lib/supabaseAdmin';
 import { resolveAuthorInfo } from '../../../../../../lib/commentAuthors';
 import { handleTaskRoute, loadTaskFor, requireStaff } from '../../../../../../lib/tasks';
+import { notifyTask } from '../../../../../../lib/taskNotifications';
 import type { TaskUpdate } from '../../../../../../lib/taskTypes';
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -25,6 +26,7 @@ export async function POST(request: Request, { params }: Ctx) {
     const { body } = z.object({ body: z.string().trim().min(1).max(5000) }).parse(await request.json());
     const { error } = await supabaseAdmin.from('task_updates').insert({ task_id: task.id, user_id: actor.id, body });
     if (error) throw error;
+    await notifyTask('task_update', task, actor.id, [task.created_by, ...task.task_deliverables.map((d: any) => d.assignee_id)]);
     return NextResponse.json({ ok: true }, { status: 201 });
   });
 }

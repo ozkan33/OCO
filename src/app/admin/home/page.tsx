@@ -10,6 +10,7 @@ import { productStatusOptions } from '@/components/admin/constants';
 import BrandAvatar from '@/components/admin/BrandAvatar';
 import type { RetailerHub } from '../../../../lib/retailerHub';
 import { chainKey, SCORECARD_SYSTEM_KEYS, STATUS_COLOR } from '../../../../lib/chainKey';
+import { isTaskAlert } from '../../../../lib/taskTypes';
 
 type Scorecard = { id: string; title: string; last_modified?: string; data?: { columns?: any[]; rows?: any[] } };
 type Notification = { id: string; actor_name: string; actor_brand?: string | null; action_type: string; scorecard_id: string; scorecard_name: string; row_id: string; row_name: string; store_name?: string | null; created_at: string };
@@ -54,7 +55,7 @@ function useHomeData() {
   useEffect(() => {
     const get = (url: string) => fetch(url, { credentials: 'include' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
     get('/api/scorecards').then(d => setScorecards(Array.isArray(d) ? d : []));
-    get('/api/admin/notifications').then(d => setNotifications(d?.notifications ?? []));
+    get('/api/admin/notifications').then(d => setNotifications((d?.notifications ?? []).filter((n: Notification) => !isTaskAlert(n.action_type))));
     get('/api/admin/home-activity').then(d => setActivity(d ?? 'error'));
     setToday({ date: format(new Date(), 'EEEE, MMMM d'), greeting: greeting() });
     get('/api/auth/me').then(d => {
