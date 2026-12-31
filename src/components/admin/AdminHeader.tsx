@@ -83,7 +83,7 @@ export default function AdminHeader({ rightContent }: AdminHeaderProps) {
 
   // Pages other than the dashboard don't pass a bell; give them one that
   // deep-links into the scorecard the notification is about.
-  const showGlobalBell = !rightContent && (role === 'ADMIN' || role === 'KEY_ACCOUNT_MANAGER');
+  const showGlobalBell = !rightContent && (role === 'ADMIN' || role === 'KEY_ACCOUNT_MANAGER' || role === 'FIELD_SALES_REP');
 
   return (
     <>

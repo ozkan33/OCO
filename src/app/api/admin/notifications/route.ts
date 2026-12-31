@@ -5,7 +5,14 @@ import { logger } from '../../../../../lib/logger';
 import { Capability, getRoleFromUser, hasCapability } from '../../../../../lib/rbac';
 import { markNotificationsReadSchema } from '../../../../../lib/schemas';
 import { resolveAuthorInfo } from '../../../../../lib/commentAuthors';
+import { STAFF_RECIPIENT } from '../../../../../lib/taskNotifications';
 import { z } from 'zod';
+
+// Shared admin alerts for people who manage scorecards, plus the caller's own task alerts.
+function visibleTo(userId: string, role: ReturnType<typeof getRoleFromUser>) {
+  const own = `and(recipient_role.eq.${STAFF_RECIPIENT},recipient_user_id.eq.${userId})`;
+  return hasCapability(role, Capability.SCORECARD_WRITE) ? `recipient_role.eq.ADMIN,${own}` : own;
+}
 
 // GET /api/admin/notifications - Fetch notifications for admin
 export async function GET(request: Request) {
@@ -13,7 +20,7 @@ export async function GET(request: Request) {
     const user = await getUserFromToken(request);
     const role = getRoleFromUser(user);
 
-    if (!hasCapability(role, Capability.SCORECARD_WRITE)) {
+    if (!hasCapability(role, Capability.ADMIN_ACCESS)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -21,7 +28,7 @@ export async function GET(request: Request) {
     const { data: notifications, error } = await supabaseAdmin
       .from('notifications')
       .select('*')
-      .eq('recipient_role', 'ADMIN')
+      .or(visibleTo(user.id, role))
       .order('created_at', { ascending: false })
       .limit(50);
 
@@ -34,7 +41,7 @@ export async function GET(request: Request) {
     const { count: unreadCount, error: countErr } = await supabaseAdmin
       .from('notifications')
       .select('id', { count: 'exact', head: true })
-      .eq('recipient_role', 'ADMIN')
+      .or(visibleTo(user.id, role))
       .eq('is_read', false);
 
     if (countErr) {
@@ -64,7 +71,7 @@ export async function PATCH(request: Request) {
     const user = await getUserFromToken(request);
     const role = getRoleFromUser(user);
 
-    if (!hasCapability(role, Capability.SCORECARD_WRITE)) {
+    if (!hasCapability(role, Capability.ADMIN_ACCESS)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -75,7 +82,7 @@ export async function PATCH(request: Request) {
       const { error } = await supabaseAdmin
         .from('notifications')
         .update({ is_read: true })
-        .eq('recipient_role', 'ADMIN')
+        .or(visibleTo(user.id, role))
         .eq('is_read', false);
 
       if (error) {
@@ -87,11 +94,10 @@ export async function PATCH(request: Request) {
     }
 
     if (parsed.ids && parsed.ids.length > 0) {
-      // Only mark notifications intended for ADMIN role — prevent cross-role modification
       const { error } = await supabaseAdmin
         .from('notifications')
         .update({ is_read: true })
-        .eq('recipient_role', 'ADMIN')
+        .or(visibleTo(user.id, role))
         .in('id', parsed.ids);
 
       if (error) {

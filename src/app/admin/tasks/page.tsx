@@ -8,7 +8,7 @@ import AdminHeader from '@/components/admin/AdminHeader';
 import BrandAvatar from '@/components/admin/BrandAvatar';
 import { Card, Drawer, EmptyState, FilterChip, PageHeader, Segmented, btn } from '@/components/ui/kit';
 import { chainKey } from '../../../../lib/chainKey';
-import { TASK_CATEGORIES, TASK_PRIORITIES, type Priority, type Task, type TaskListResponse, type TaskUpdate } from '../../../../lib/taskTypes';
+import { OPEN_TASK_EVENT, TASK_CATEGORIES, TASK_PRIORITIES, type Priority, type Task, type TaskListResponse, type TaskUpdate } from '../../../../lib/taskTypes';
 
 type Status = 'In Progress' | 'Past Due' | 'Completed';
 type StatusFilter = Status | 'All';
@@ -70,16 +70,33 @@ export default function TasksPage() {
     try {
       const res = await fetch('/api/tasks', { credentials: 'include' });
       const body = await res.json();
-      if (!res.ok) { setProblem(body?.setupRequired ? 'setup' : 'failed'); return; }
+      if (!res.ok) { setProblem(body?.setupRequired ? 'setup' : 'failed'); return null; }
       setData(body);
       setProblem(null);
+      return body as TaskListResponse;
     } catch {
       setProblem('failed');
+      return null;
     }
   }, []);
 
+  const openTask = useCallback(async (id: string) => {
+    const fresh = await load();
+    if (!fresh) return;
+    if (fresh.tasks.some(t => t.id === id)) { setDraft(null); setOpenId(id); }
+    else toast.error('That task was deleted or is no longer assigned to you');
+  }, [load]);
+
   useEffect(() => {
-    load();
+    const onOpen = (e: Event) => openTask((e as CustomEvent<string>).detail);
+    window.addEventListener(OPEN_TASK_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_TASK_EVENT, onOpen);
+  }, [openTask]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const linked = params.get('task');
+    if (linked) { openTask(linked); window.history.replaceState(null, '', '/admin/tasks'); } else load();
     fetch('/api/scorecards', { credentials: 'include' }).then(r => (r.ok ? r.json() : [])).catch(() => []).then((list: any[]) => {
       if (!Array.isArray(list)) return;
       const byKey = new Map<string, string>();
@@ -91,12 +108,11 @@ export default function TasksPage() {
       setBrands(list.map(sc => ({ value: sc.id, label: sc.title || 'Untitled' })).sort(byLabel));
       setCustomers([...byKey].map(([value, label]) => ({ value, label })).sort(byLabel));
     });
-    const params = new URLSearchParams(window.location.search);
     if (params.get('new')) {
       setDraft({ ...EMPTY, customerKey: params.get('customer') ?? '' });
       window.history.replaceState(null, '', '/admin/tasks');
     }
-  }, [load]);
+  }, [load, openTask]);
 
   const act = async (fn: () => Promise<unknown>) => {
     try { await fn(); await load(); return true; } catch (e) { toast.error((e as Error).message); return false; }
@@ -264,7 +280,7 @@ function TaskDetail({ task, data, brands, customers, act, onDeleted }: {
   const [confirming, setConfirming] = useState(false);
 
   const loadUpdates = useCallback(() => call(`${url}/updates`, 'GET').then(d => setUpdates(d.updates)).catch(e => { setUpdates([]); toast.error(e.message); }), [url]);
-  useEffect(() => { if (tab === 'updates') loadUpdates(); }, [tab, loadUpdates]);
+  useEffect(() => { if (tab === 'updates') loadUpdates(); }, [tab, loadUpdates, task.updateCount]);
 
   const patch = (fields: Record<string, unknown>) => act(() => call(url, 'PATCH', fields));
   const once = async (fn: () => Promise<unknown>) => { setBusy(true); await fn(); setBusy(false); };

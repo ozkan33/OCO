@@ -13,3 +13,7 @@ export interface Task {
 }
 export interface TaskUpdate { id: string; author: string; body: string; at: string }
 export interface TaskListResponse { tasks: Task[]; team: { id: string; name: string; role: string }[]; people: Record<string, string>; me: string; canCreate: boolean }
+
+export type TaskAlert = 'task_assigned' | 'task_update';
+export const isTaskAlert = (action: string): action is TaskAlert => action === 'task_assigned' || action === 'task_update';
+export const OPEN_TASK_EVENT = 'admin:open-task';

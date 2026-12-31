@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '../../../../../lib/supabaseAdmin';
 import { Role } from '../../../../../lib/rbac';
 import { brandNameFor, canManageAny, handleTaskRoute, HttpError, loadTaskFor, patchTaskSchema, requireStaff } from '../../../../../lib/tasks';
+import { clearTaskAlerts } from '../../../../../lib/taskNotifications';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -32,6 +33,7 @@ export async function DELETE(request: Request, { params }: Ctx) {
     if (actor.role !== Role.ADMIN && task.created_by !== actor.id) throw new HttpError(403, 'Forbidden');
     const { error } = await supabaseAdmin.from('tasks').delete().eq('id', task.id);
     if (error) throw error;
+    await clearTaskAlerts(task.id);
     return NextResponse.json({ ok: true });
   });
 }
