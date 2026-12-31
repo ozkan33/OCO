@@ -2141,9 +2141,9 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
                 }}
               />
             </div>
-          ) : (
+          ) : selectedCategory !== 'master-scorecard' && (
             <div className="flex-1 flex items-center justify-center text-slate-400 text-lg" style={{ minHeight: '60vh' }}>
-              {selectedCategory === 'master-scorecard' ? 'Loading Master Scorecard...' : scorecards.length === 0 ? 'No ScoreCards yet. Please create one.' : 'Please select a ScoreCard.'}
+              {scorecards.length === 0 ? 'No ScoreCards yet. Please create one.' : 'Please select a ScoreCard.'}
             </div>
           )}
           {statusPicker && (
