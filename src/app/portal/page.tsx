@@ -830,7 +830,7 @@ export default function PortalDashboard() {
   const inMotion = ['In Process', 'Presented', 'Meeting Secured', 'Category Review', 'Open Review']
     .reduce((n, k) => n + (statusCounts[k] || 0), 0);
   const hour = new Date().getHours();
-  const greetingText = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const greetingText = hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const firstName = contactName.trim().split(/\s+/)[0] || '';
 
   const navItems: { key: PortalTab; label: string; short: string; icon: React.ReactNode; count?: number }[] = [
