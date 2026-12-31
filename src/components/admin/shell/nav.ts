@@ -70,8 +70,6 @@ export const PAGE_TITLES: Record<string, string> = {
 };
 
 export function isSectionActive(section: NavSection, pathname: string): boolean {
-  // Scorecards live under Brands.
-  if (section.key === 'brands' && pathname.startsWith('/admin/dashboard')) return true;
   if (section.href) return pathname.startsWith(section.href);
   return !!section.items?.some(i => pathname.startsWith(i.href));
 }
