@@ -175,7 +175,7 @@ export function Drawer({
       <aside
         role="dialog"
         aria-modal="true"
-        className={`absolute inset-y-0 right-0 flex w-full flex-col bg-white shadow-2xl transition-transform duration-300 ease-out ${open ? 'translate-x-0' : 'translate-x-full'}`}
+        className={`absolute inset-y-0 right-0 flex w-full flex-col bg-white transition-transform duration-300 ease-out ${open ? 'translate-x-0 shadow-2xl' : 'translate-x-full'}`}
         style={{ maxWidth: width, paddingTop: 'env(safe-area-inset-top)' }}
       >
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">

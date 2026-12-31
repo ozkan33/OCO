@@ -58,7 +58,8 @@ export const createBrandUserSchema = z.object({
 
 export const updateBrandUserSchema = z.object({
   contactName: z.string().min(1).max(255).optional(),
-  brandName: z.string().min(1).max(255).optional(),
+  // Blank is valid for team accounts; the route rejects it for brand clients.
+  brandName: z.string().trim().max(255).optional(),
   isActive: z.boolean().optional(),
   scorecardAssignments: z.array(z.object({
     scorecardId: z.string().min(1),

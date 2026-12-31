@@ -4,6 +4,7 @@ import { getUserFromToken } from '../../../../../lib/apiAuth';
 import { createBrandUserSchema } from '../../../../../lib/schemas';
 import { features } from '../../../../../lib/features';
 import { resolveBrandScorecardId } from '../../../../../lib/brandScorecards';
+import { getRoleFromUser } from '../../../../../lib/rbac';
 
 // GET /api/admin/brand-users - List all brand users
 export async function GET(request: Request) {
@@ -71,6 +72,14 @@ export async function GET(request: Request) {
       }
     }
 
+    const accountById = new Map<string, { role: string | null; lastSignIn: string | null }>();
+    for (let page = 1; ; page++) {
+      const { data: list, error: listErr } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
+      if (listErr) return NextResponse.json({ error: listErr.message }, { status: 500 });
+      for (const u of list.users) accountById.set(u.id, { role: getRoleFromUser(u), lastSignIn: u.last_sign_in_at ?? null });
+      if (list.users.length < 200) break;
+    }
+
     const result = (profiles || []).map((p: any) => {
       const latest = latestByBrand.get(p.brand_name) || null;
       const userEmail = typeof p.email === 'string' ? p.email.toLowerCase() : '';
@@ -79,6 +88,9 @@ export async function GET(request: Request) {
         : undefined;
       return {
         ...p,
+        role: accountById.get(p.id)?.role ?? null,
+        // profile.last_login is only written for portal clients; the auth record covers everyone.
+        last_login: [p.last_login, accountById.get(p.id)?.lastSignIn].filter(Boolean).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null,
         assignments: (assignments || []).filter((a: any) => a.user_id === p.id),
         latest_summary: latest
           ? {

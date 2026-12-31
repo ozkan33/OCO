@@ -3,6 +3,7 @@ import { supabaseAdmin } from '../../../../../../lib/supabaseAdmin';
 import { getUserFromToken } from '../../../../../../lib/apiAuth';
 import { updateBrandUserSchema } from '../../../../../../lib/schemas';
 import { revokeUserAccess } from '../../../../../../lib/mfa/state';
+import { Role, getRoleFromUser } from '../../../../../../lib/rbac';
 import { resolveBrandScorecardId } from '../../../../../../lib/brandScorecards';
 
 // PUT /api/admin/brand-users/[id] - Update a brand user
@@ -22,6 +23,15 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
     const { contactName, brandName, isActive, scorecardAssignments } = parsed.data;
 
+    if (brandName === '') {
+      const { data: target, error: targetErr } = await supabaseAdmin.auth.admin.getUserById(id);
+      if (targetErr || !target?.user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
+      const targetRole = getRoleFromUser(target.user);
+      if (!targetRole || targetRole === Role.BRAND) {
+        return NextResponse.json({ error: 'Choose a brand for this client.' }, { status: 400 });
+      }
+    }
+
     // Update profile
     const updates: Record<string, any> = {};
     if (contactName !== undefined) updates.contact_name = contactName;
@@ -38,7 +48,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
     // Update Supabase Auth metadata if brand name or name changed
     const metaUpdates: Record<string, any> = {};
-    if (brandName) metaUpdates.brand = brandName;
+    if (brandName !== undefined) metaUpdates.brand = brandName;
     if (contactName) metaUpdates.name = contactName;
     if (Object.keys(metaUpdates).length > 0) {
       await supabaseAdmin.auth.admin.updateUserById(id, { user_metadata: metaUpdates });

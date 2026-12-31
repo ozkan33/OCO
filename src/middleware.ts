@@ -89,6 +89,9 @@ async function tryRefresh(
   }
 }
 
+const FSR_PAGES = ['/admin/market-visits', '/admin/tasks'];
+const KAM_PAGES = ['/admin/dashboard', '/admin/market-visits', '/admin/retailers', '/admin/tasks'];
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -168,8 +171,8 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL(dest, request.url));
     }
 
-    // Internal-employee admin-page restrictions: KAM sees scorecards + market
-    // visits; FSR sees market visits only. Anything else under /admin (except
+    // Internal-employee admin-page restrictions: KAM sees KAM_PAGES, FSR sees
+    // FSR_PAGES. Anything else under /admin (except
     // the publicly viewable mobile-unavailable page and per-user settings)
     // bounces to their landing.
     if (pathname.startsWith('/admin') && caps?.has(Capability.ADMIN_ACCESS) && !caps.has(Capability.ADMIN_FULL)) {
@@ -178,13 +181,11 @@ export async function middleware(request: NextRequest) {
         pathname.startsWith('/admin/settings');
       if (!alwaysAllowed) {
         if (role === 'FIELD_SALES_REP') {
-          if (!pathname.startsWith('/admin/market-visits')) {
+          if (!FSR_PAGES.some(p => pathname.startsWith(p))) {
             return NextResponse.redirect(new URL('/admin/market-visits', request.url));
           }
         } else if (role === 'KEY_ACCOUNT_MANAGER') {
-          const allowed =
-            pathname.startsWith('/admin/dashboard') ||
-            pathname.startsWith('/admin/market-visits');
+          const allowed = KAM_PAGES.some(p => pathname.startsWith(p));
           if (!allowed) {
             return NextResponse.redirect(new URL('/admin/dashboard', request.url));
           }
@@ -225,11 +226,11 @@ export async function middleware(request: NextRequest) {
           pathname.startsWith('/admin/mobile-unavailable') ||
           pathname.startsWith('/admin/settings');
         if (!alwaysAllowed) {
-          if (refreshedRole === 'FIELD_SALES_REP' && !pathname.startsWith('/admin/market-visits')) {
+          if (refreshedRole === 'FIELD_SALES_REP' && !FSR_PAGES.some(p => pathname.startsWith(p))) {
             return NextResponse.redirect(new URL('/admin/market-visits', request.url));
           }
           if (refreshedRole === 'KEY_ACCOUNT_MANAGER') {
-            const allowed = pathname.startsWith('/admin/dashboard') || pathname.startsWith('/admin/market-visits');
+            const allowed = KAM_PAGES.some(p => pathname.startsWith(p));
             if (!allowed) return NextResponse.redirect(new URL('/admin/dashboard', request.url));
           }
         }
