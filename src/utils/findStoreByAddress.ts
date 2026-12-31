@@ -1,15 +1,12 @@
-import type { StoreLookup } from './lookupStoreByName';
+import type { DirectoryCandidate } from './storeChoices';
 import type { AddressDetails } from './reverseGeocode';
 
 // Asks the server to fuzzy-match Nominatim's structured address against
-// chain_stores. Returns the canonical store record (with assembled address)
-// only when the server's confidence crosses its threshold — null otherwise so
-// callers can fall through to other heuristics (prior-visit lookup, raw
-// Nominatim output).
-export async function findStoreByAddress(
+// chain_stores. Returns every store that fits about equally well, best first.
+export async function findStoresByAddress(
   details: AddressDetails,
-): Promise<StoreLookup | null> {
-  if (!details || (!details.road && !details.city && !details.postcode)) return null;
+): Promise<DirectoryCandidate[]> {
+  if (!details || (!details.road && !details.city && !details.postcode)) return [];
   try {
     const res = await fetch('/api/stores/match-by-address', {
       method: 'POST',
@@ -23,10 +20,10 @@ export async function findStoreByAddress(
         house_number: details.house_number,
       }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return [];
     const data = await res.json();
-    return (data?.store as StoreLookup) || null;
+    return data?.candidates ?? [];
   } catch {
-    return null;
+    return [];
   }
 }

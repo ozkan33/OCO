@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getUserFromToken } from '../../../../../lib/apiAuth';
+import { Capability, getRoleFromUser, hasCapability } from '../../../../../lib/rbac';
 import {
   loadAllChainStores,
   buildAddress,
@@ -71,9 +72,16 @@ interface MatchInput {
 interface ScoredCandidate {
   row: ChainStoreRow;
   score: number;
+  numDist: number;
 }
 
 const MATCH_THRESHOLD = 0.6;
+// Stores scoring this close to the best match are treated as neighbours: same
+// road, within about 100 street numbers.
+const NEIGHBOUR_MARGIN = 0.12;
+const MAX_CANDIDATES = 6;
+
+const streetNumber = (s: string | null) => parseInt(s?.match(/\d+/)?.[0] ?? '', 10);
 
 function scoreCandidate(input: MatchInput, row: ChainStoreRow): number {
   // Hard gate: same state. Without state alignment, "West Street" matches
@@ -135,8 +143,8 @@ function scoreCandidate(input: MatchInput, row: ChainStoreRow): number {
 // POST /api/stores/match-by-address
 // body: { road, city, state, postcode, house_number }
 // Best-effort proximity match against chain_stores using structured address
-// fields from Nominatim. Returns the canonical store record (store_name +
-// assembled address) when score crosses threshold, else { store: null }.
+// fields from Nominatim. Returns every store that fits about equally well, best
+// first, so the user can choose between neighbours.
 export async function POST(request: Request) {
   let user;
   try {
@@ -144,7 +152,7 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  if (user.user_metadata?.role !== 'ADMIN') {
+  if (!hasCapability(getRoleFromUser(user), Capability.MARKET_VISITS_CREATE)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
@@ -165,7 +173,7 @@ export async function POST(request: Request) {
 
   // No usable signal — refuse early rather than scan the whole table.
   if (!input.road && !input.city && !input.postcode) {
-    return NextResponse.json({ store: null, score: 0 });
+    return NextResponse.json({ candidates: [] });
   }
 
   let stores: ChainStoreRow[];
@@ -175,30 +183,28 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Lookup failed' }, { status: 500 });
   }
 
-  let best: ScoredCandidate | null = null;
+  const inNum = streetNumber(input.house_number);
+  const scored: ScoredCandidate[] = [];
   for (const row of stores) {
     const score = scoreCandidate(input, row);
-    if (score <= 0) continue;
-    if (!best || score > best.score) best = { row, score };
+    if (score >= MATCH_THRESHOLD) scored.push({ row, score, numDist: Math.abs(inNum - streetNumber(row.address)) });
   }
+  // NaN distance = one side has no street number; sort those last.
+  const dist = (c: ScoredCandidate) => (Number.isFinite(c.numDist) ? c.numDist : Infinity);
+  scored.sort((a, b) => b.score - a.score || (dist(a) === dist(b) ? 0 : dist(a) - dist(b)));
 
-  if (!best) {
-    return NextResponse.json({ store: null, score: 0 });
-  }
-  if (best.score < MATCH_THRESHOLD) {
-    return NextResponse.json({ store: null, score: best.score });
-  }
-
-  return NextResponse.json({
-    score: best.score,
-    store: {
-      chain_name: best.row.chain_name,
-      store_name: best.row.store_name,
-      address: buildAddress(best.row),
-      rawAddress: best.row.address,
-      city: best.row.city,
-      state: best.row.state,
-      zipcode: best.row.zipcode,
-    },
-  });
+  const candidates = scored
+    .filter((c) => c.score >= scored[0].score - NEIGHBOUR_MARGIN)
+    .slice(0, MAX_CANDIDATES)
+    .map(({ row, numDist }) => ({
+      chain_name: row.chain_name,
+      store_name: row.store_name,
+      address: buildAddress(row),
+      rawAddress: row.address,
+      city: row.city,
+      state: row.state,
+      zipcode: row.zipcode,
+      closeNumber: numDist <= 30,
+    }));
+  return NextResponse.json({ candidates });
 }

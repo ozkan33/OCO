@@ -5,9 +5,10 @@ import { toast } from 'sonner';
 import { useBrands } from '@/hooks/useBrands';
 import { extractExifFromFile } from '@/utils/extractExif';
 import { compressImageForUpload } from '@/utils/compressImage';
-import { reverseGeocode, type ReverseGeocodeResult } from '@/utils/reverseGeocode';
-import { findNearbyStore } from '@/utils/findNearbyStore';
-import { findStoreByAddress } from '@/utils/findStoreByAddress';
+import { reverseGeocode } from '@/utils/reverseGeocode';
+import { findNearbyStores } from '@/utils/findNearbyStore';
+import { findStoresByAddress } from '@/utils/findStoreByAddress';
+import { buildStoreChoices, type StoreChoice } from '@/utils/storeChoices';
 import { lookupStoreByName, type StoreLookup } from '@/utils/lookupStoreByName';
 import AddressAutocomplete from './AddressAutocomplete';
 
@@ -35,6 +36,9 @@ export default function MarketVisitUpload({ onUploaded, bare = false }: MarketVi
   const [geoLoading, setGeoLoading] = useState(false);
   const [address, setAddress] = useState('');
   const [storeName, setStoreName] = useState('');
+  const [storeChoices, setStoreChoices] = useState<StoreChoice[]>([]);
+  const autoFilledNameRef = useRef('');
+  const locateRequestRef = useRef(0);
   const [note, setNote] = useState('');
   const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
   const [noGps, setNoGps] = useState(false);
@@ -74,39 +78,32 @@ export default function MarketVisitUpload({ onUploaded, bare = false }: MarketVi
     if (store.address) fillAddressIfEmpty(store.address);
   }, [fillAddressIfEmpty]);
 
-  // Picks the most authoritative source for store_name + address given a
-  // GPS-reverse-geocoded result and (optionally) a nearby prior visit.
-  // Priority:
-  //   1. chain_stores match by address  — canonical brand data wins outright,
-  //      and we trust the canonical street address even if Nominatim's
-  //      geocoder snapped to a neighboring number.
-  //   2. prior visit storeName + Nominatim address — admin's own data.
-  //   3. Nominatim shop-tag + Nominatim address — generic fallback.
-  const resolveStoreFromCoords = useCallback(async (
-    geo: ReverseGeocodeResult | null,
-    nearby: { storeName: string; distanceM: number } | null,
-  ) => {
-    let chainMatch: StoreLookup | null = null;
-    if (geo?.details) {
-      chainMatch = await findStoreByAddress(geo.details);
+  const pickStore = useCallback((choice: StoreChoice) => {
+    setStoreName(choice.name);
+    setPendingSuggestion(null);
+    autoFilledNameRef.current = choice.name;
+    lastValidatedStoreNameRef.current = choice.name;
+    if (choice.address) fillAddressIfEmpty(choice.address);
+  }, [fillAddressIfEmpty]);
+
+  const resolveStoreFromCoords = useCallback(async (lat: number, lng: number) => {
+    const request = ++locateRequestRef.current;
+    setStoreChoices([]);
+    if (storeNameRef.current && storeNameRef.current === autoFilledNameRef.current) {
+      setStoreName('');
+      storeNameRef.current = '';
     }
-    if (chainMatch) {
-      if (chainMatch.store_name) {
-        setStoreName(chainMatch.store_name);
-        // Mark as already-validated so the blur handler doesn't re-toast
-        // the canonical name we just set.
-        lastValidatedStoreNameRef.current = chainMatch.store_name;
-      }
-      if (chainMatch.address) {
-        setAddress(chainMatch.address);
-        autoFilledAddressRef.current = chainMatch.address;
-      }
-      return;
-    }
-    if (geo?.address) setAddress(geo.address);
-    const suggested = nearby?.storeName || geo?.storeName;
-    if (suggested && !storeNameRef.current) setStoreName(suggested);
-  }, []);
+    const [{ geo, directory }, visited] = await Promise.all([
+      reverseGeocode(lat, lng).then(async g => ({ geo: g, directory: g?.details ? await findStoresByAddress(g.details) : [] })),
+      findNearbyStores(lat, lng),
+    ]);
+    // A newer photo or location has replaced this one.
+    if (request !== locateRequestRef.current) return;
+    if (geo?.address) fillAddressIfEmpty(geo.address);
+    const { choices, autoFill } = buildStoreChoices(directory, visited, geo?.storeName ?? null);
+    setStoreChoices(choices);
+    if (autoFill && !storeNameRef.current) pickStore(autoFill);
+  }, [fillAddressIfEmpty, pickStore]);
 
   const isMobileViewport = () =>
     typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches;
@@ -197,6 +194,9 @@ export default function MarketVisitUpload({ onUploaded, bare = false }: MarketVi
     setGeoLoading(false);
     setAddress('');
     setStoreName('');
+    setStoreChoices([]);
+    autoFilledNameRef.current = '';
+    locateRequestRef.current++;
     setNote('');
     setSelectedBrands([]);
     setNoGps(false);
@@ -261,11 +261,7 @@ export default function MarketVisitUpload({ onUploaded, bare = false }: MarketVi
         setLongitude(exif.longitude);
         setAccuracyM(null);
         setLocationSource('exif');
-        const [geo, nearby] = await Promise.all([
-          reverseGeocode(exif.latitude, exif.longitude),
-          findNearbyStore(exif.latitude, exif.longitude),
-        ]);
-        await resolveStoreFromCoords(geo, nearby);
+        await resolveStoreFromCoords(exif.latitude, exif.longitude);
       } else {
         setNoGps(true);
       }
@@ -298,7 +294,8 @@ export default function MarketVisitUpload({ onUploaded, bare = false }: MarketVi
         navigator.geolocation.getCurrentPosition(resolve, reject, {
           enableHighAccuracy: highAccuracy,
           timeout: highAccuracy ? 10000 : 15000,
-          maximumAge: 60000,
+          // A cached fix can still be from the store next door.
+          maximumAge: 0,
         });
       });
 
@@ -322,11 +319,7 @@ export default function MarketVisitUpload({ onUploaded, bare = false }: MarketVi
       setAccuracyM(typeof accuracy === 'number' ? accuracy : null);
       setLocationSource('geolocation');
       setNoGps(false);
-      const [geo, nearby] = await Promise.all([
-        reverseGeocode(lat, lng),
-        findNearbyStore(lat, lng),
-      ]);
-      await resolveStoreFromCoords(geo, nearby);
+      await resolveStoreFromCoords(lat, lng);
     } catch (err: any) {
       const code = err?.code;
       if (code === 1) {
@@ -361,6 +354,10 @@ export default function MarketVisitUpload({ onUploaded, bare = false }: MarketVi
     if (!file) return;
     if (selectedBrands.length === 0) {
       setError('Select at least one brand');
+      return;
+    }
+    if (storeChoices.length > 0 && !storeName.trim()) {
+      setError('Choose the store you are in, or type its name');
       return;
     }
 
@@ -555,7 +552,7 @@ export default function MarketVisitUpload({ onUploaded, bare = false }: MarketVi
             className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-amber-400 focus:border-amber-400 outline-none"
           />
         </div>
-        <div>
+        <div className={storeChoices.length > 1 ? 'sm:col-span-2' : undefined}>
           <label className="block text-sm font-medium text-gray-700 mb-1">Store Name</label>
           <input
             type="text"
@@ -574,6 +571,33 @@ export default function MarketVisitUpload({ onUploaded, bare = false }: MarketVi
             placeholder="e.g. Cub Foods — Eagan"
             className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-amber-400 focus:border-amber-400 outline-none"
           />
+          {storeChoices.length === 1 && storeName === storeChoices[0].name && (
+            <p className="mt-1.5 text-xs text-slate-500">Filled in from your location. If it&apos;s wrong, type the right store.</p>
+          )}
+          {(storeChoices.length > 1 || (storeChoices.length === 1 && !storeName)) && (
+            <div role="group" aria-label="Stores near you" className="mt-2">
+              <p className="mb-1.5 text-xs font-medium text-slate-600">
+                {storeChoices.length > 1 ? 'More than one store is close by. Which one are you in?' : 'Are you in this store?'}
+              </p>
+              <div className="space-y-1.5">
+                {storeChoices.map(c => (
+                  <button
+                    key={`${c.name}|${c.address}`}
+                    type="button"
+                    aria-pressed={storeName === c.name}
+                    onClick={() => pickStore(c)}
+                    className={`block min-h-[44px] w-full rounded-lg border px-3 py-2 text-left transition-colors ${
+                      storeName === c.name ? 'border-amber-500 bg-amber-50' : 'border-gray-300 bg-white hover:border-amber-400'
+                    }`}
+                  >
+                    <span className="block text-sm font-medium text-gray-800">{c.name}</span>
+                    {c.address && <span className="block text-xs text-gray-500">{c.address}</span>}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500">Not listed? Type the store name above.</p>
+            </div>
+          )}
           {pendingSuggestion && (
             <div
               role="status"

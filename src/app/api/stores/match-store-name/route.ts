@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getUserFromToken } from '../../../../../lib/apiAuth';
+import { Capability, getRoleFromUser, hasCapability } from '../../../../../lib/rbac';
 import { loadAllChainStores, buildAddress } from '../../../../../lib/chainStoresCache';
 import { matchChain, strictKey } from '@/components/admin/chainNameUtils';
 
@@ -15,7 +16,7 @@ export async function GET(request: Request) {
   } catch {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  if (user.user_metadata?.role !== 'ADMIN') {
+  if (!hasCapability(getRoleFromUser(user), Capability.MARKET_VISITS_CREATE)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
