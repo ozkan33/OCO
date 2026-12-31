@@ -62,11 +62,10 @@ export default function AdminRail({ role, pathname }: { role: string | null; pat
     };
   }, [open]);
 
-  // Phones can't use the scorecard grid (the dashboard bounces them), so it's
-  // left out of the bottom bar; grouped pages collapse into a "More" sheet.
-  const phoneTabs = sections.filter(s => s.href && s.href !== '/admin/dashboard').slice(0, 4);
+  // Grouped pages collapse into a "More" sheet on phones.
+  const phoneTabs = sections.filter(s => s.href).slice(0, 4);
   const phoneMore = sections.flatMap(s => s.items ?? []).concat(
-    sections.filter(s => s.href && s.href !== '/admin/dashboard').slice(4).map(s => ({ href: s.href!, label: s.label })),
+    sections.filter(s => s.href).slice(4).map(s => ({ href: s.href!, label: s.label })),
   );
 
   return (
@@ -80,7 +79,7 @@ export default function AdminRail({ role, pathname }: { role: string | null; pat
         <Link href="/" aria-label="3Brothers Marketing home" className="mt-3 mb-4 grid h-11 w-11 place-items-center rounded-xl hover:bg-slate-50">
           <LogoMark size={30} />
         </Link>
-        <div className="flex w-full flex-1 flex-col items-center gap-1.5">
+        <div className="flex w-full flex-1 flex-col items-center gap-1.5 [@media(max-height:720px)]:gap-0">
           {sections.map(section => {
             const active = isSectionActive(section, pathname) || open === section.key;
             if (section.href) {

@@ -43,8 +43,8 @@ export default function CommandPalette({ open, onClose, role }: { open: boolean;
     const cards: Entry[] = (scorecards ?? []).map(sc => ({
       id: sc.id,
       label: sc.title,
-      hint: `Scorecard · ${sc.rows} chains`,
-      href: `/admin/dashboard?scorecard=${encodeURIComponent(sc.id)}`,
+      hint: `Brand · ${sc.rows} chains`,
+      href: `/admin/brands/${sc.id}`,
       kind: 'scorecard' as const,
     }));
     const q = query.trim().toLowerCase();

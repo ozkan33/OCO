@@ -74,7 +74,8 @@ export default function MarketVisitGallery({ refreshKey }: MarketVisitGalleryPro
   const [loading, setLoading] = useState(true);
   const [totalCount, setTotalCount] = useState(0);
   const [page, setPage] = useState(1);
-  const [filterBrand, setFilterBrand] = useState('');
+  // Brand pages link here with ?brand=.
+  const [filterBrand, setFilterBrand] = useState(() => (typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('brand') ?? ''));
   const [filterDateFrom, setFilterDateFrom] = useState('');
   const [filterDateTo, setFilterDateTo] = useState('');
   const [searchInput, setSearchInput] = useState('');
