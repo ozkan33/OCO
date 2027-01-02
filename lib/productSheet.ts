@@ -22,7 +22,7 @@ export const SHEET_COLUMNS = [
   { key: 'brand', header: 'Brand', width: 22, help: 'Required. Must match a brand in the portal. Pick it from the dropdown.' },
   { key: 'name', header: 'Product Name', width: 32, help: 'Required.' },
   { key: 'size', header: 'Size', width: 12, help: 'For example 12 oz.' },
-  { key: 'upc', header: 'UPC', width: 18, help: 'All 12 digits, including the last one. Dashes and spaces are fine.' },
+  { key: 'upc', header: 'UPC', width: 18, help: 'Up to 14 digits, including the last one. Dashes and spaces are fine.' },
   { key: 'sku', header: 'SKU', width: 14, help: 'Your own or the distributor item number.' },
   { key: 'units', header: 'Units per Case', width: 15, help: 'Case pack, as a whole number.' },
   { key: 'unitCost', header: 'Unit Cost', width: 12, help: 'What the retailer pays for one unit. Fill in this or Case Cost; the other is worked out.' },
@@ -58,9 +58,10 @@ export function readUpc(raw: unknown): { upc: string | null; error?: string; war
   if (/e\+?\d+$/i.test(s)) return { upc: null, error: 'UPC was shortened by Excel. Format the UPC column as Text and type it again' };
   if (/[^\d\s-]/.test(s)) return { upc: null, error: `UPC "${s}" has characters that aren't digits` };
   const digits = s.replace(/\D/g, '');
-  if (digits.length < 8 || digits.length > 14) return { upc: null, error: `UPC "${s}" should have 12 digits` };
+  if (digits.length > 14) return { upc: null, error: `UPC "${s}" has ${digits.length} digits. The most it can have is 14` };
+  if (!digits) return { upc: null, error: `UPC "${s}" has no digits` };
   if (digits.length < 12 && validCheckDigit(digits.padStart(12, '0'))) return { upc: digits.padStart(12, '0') };
-  if (digits.length < 12) return { upc: digits, warning: `UPC ${digits} has ${digits.length} digits instead of 12. Check it` };
+  if (digits.length < 12) return { upc: digits, warning: `UPC ${digits} has only ${digits.length} digits. Check it` };
   return validCheckDigit(digits) ? { upc: digits } : { upc: digits, warning: `UPC ${digits} may have a typo: its last digit doesn't fit the others` };
 }
 

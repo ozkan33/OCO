@@ -123,7 +123,7 @@ export default function ProductForm({ draft, brands, photoUrl, onDone }: { draft
         <Labelled label="Product name" className="col-span-2"><input required maxLength={200} value={form.name} onChange={e => set({ name: e.target.value })} className={FIELD} /></Labelled>
         <Labelled label="Size"><input maxLength={60} placeholder="12 oz" value={form.size} onChange={e => set({ size: e.target.value })} className={FIELD} /></Labelled>
         <Labelled label="SKU"><input maxLength={100} value={form.sku} onChange={e => set({ sku: e.target.value })} className={FIELD} /></Labelled>
-        <Labelled label="UPC (12 digits)"><input inputMode="numeric" maxLength={40} value={form.upc} onChange={e => set({ upc: e.target.value })} className={FIELD} /></Labelled>
+        <Labelled label="UPC (up to 14 digits)"><input inputMode="numeric" maxLength={40} value={form.upc} onChange={e => set({ upc: e.target.value })} className={FIELD} /></Labelled>
         <Labelled label="Units per case"><input inputMode="numeric" value={form.units} onChange={e => setCosts({ units: e.target.value }, costFrom)} className={FIELD} /></Labelled>
         <Labelled label="Unit cost"><input inputMode="decimal" value={form.unitCost} onChange={e => setCosts({ unitCost: e.target.value }, 'unit')} className={FIELD} /></Labelled>
         <Labelled label="Case cost"><input inputMode="decimal" value={form.caseCost} onChange={e => setCosts({ caseCost: e.target.value }, 'case')} className={FIELD} /></Labelled>

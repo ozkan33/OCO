@@ -19,7 +19,8 @@ interface DeltaState {
  *
  * Cell edits → recordCellDelta() → accumulates in queue
  * Structural ops (add/delete row/col) → markStructuralChange() → forces full save
- * On save success → flush() clears the queue
+ * Save starts → flush() takes the queue, so edits made meanwhile wait for the next save
+ * Save fails → restore() puts it back
  */
 export function useDeltaTracker() {
   const deltasRef = useRef<CellDelta[]>([]);
@@ -54,13 +55,7 @@ export function useDeltaTracker() {
     deltasRef.current = [];
   }, []);
 
-  // Return current state without clearing (for pre-save inspection)
-  const peek = useCallback((): DeltaState => ({
-    deltas: [...deltasRef.current],
-    isStructural: structuralRef.current,
-  }), []);
-
-  // Return current state and clear (call after successful save)
+  // Return current state and clear (call when a save starts)
   const flush = useCallback((): DeltaState => {
     const state: DeltaState = {
       deltas: [...deltasRef.current],
@@ -71,11 +66,22 @@ export function useDeltaTracker() {
     return state;
   }, []);
 
+  // Put back changes whose save failed; anything recorded since then wins.
+  const restore = useCallback((state: DeltaState) => {
+    if (state.isStructural || structuralRef.current) {
+      structuralRef.current = true;
+      deltasRef.current = [];
+      return;
+    }
+    const newer = new Set(deltasRef.current.map(deltaKey));
+    deltasRef.current = [...state.deltas.filter(d => !newer.has(deltaKey(d))), ...deltasRef.current];
+  }, []);
+
   // Full reset (on scorecard switch)
   const reset = useCallback(() => {
     deltasRef.current = [];
     structuralRef.current = false;
   }, []);
 
-  return { recordCellDelta, markStructuralChange, peek, flush, reset };
+  return { recordCellDelta, markStructuralChange, flush, restore, reset };
 }

@@ -104,47 +104,31 @@ export function useSubGridHandlers({
     updateCurrentData({ rows: updatedRows });
   }
 
-  // Sync all existing subgrids when a new product column is added to the scorecard
-  function syncSubgridsWithColumns() {
-    const newColumns = buildSubgridColumns();
-    setSubGrids((prev: any) => {
-      const updated = { ...prev };
-      let changed = false;
-      for (const parentId of Object.keys(updated)) {
-        const grid = updated[parentId];
-        if (!grid) continue;
-        // Check if any new product columns are missing from this subgrid
-        const existingKeys = new Set(grid.columns.map((c: any) => c.key));
-        const missingCols = newColumns.filter((c: any) => !existingKeys.has(c.key));
-        if (missingCols.length === 0) continue;
-        changed = true;
-        const updatedGrid = {
-          columns: [...grid.columns, ...missingCols],
-          rows: grid.rows.map((row: any) => {
-            const newRow = { ...row };
-            missingCols.forEach((col: any) => { if (!(col.key in newRow)) newRow[col.key] = ''; });
-            return newRow;
-          }),
-        };
-        updated[parentId] = updatedGrid;
-        updateParentRowSubgrid(Number(parentId) || parentId, updatedGrid);
-      }
-      return changed ? updated : prev;
-    });
+  // Gives every subgrid the product columns it lacks. Returns the rows so the
+  // caller can save them together with the new column, in one update.
+  function addMissingSubgridColumns(columns: any[], rows: any[]): any[] {
+    const wanted = buildSubgridColumns(columns);
+    const fill = (grid: any) => {
+      const existingKeys = new Set(grid.columns.map((c: any) => c.key));
+      const missing = wanted.filter((c: any) => !existingKeys.has(c.key));
+      if (missing.length === 0) return grid;
+      const blanks = Object.fromEntries(missing.map((c: any) => [c.key, '']));
+      return { ...grid, columns: [...grid.columns, ...missing], rows: grid.rows.map((r: any) => ({ ...blanks, ...r })) };
+    };
+    setSubGrids((prev: any) => Object.fromEntries(Object.entries(prev).map(([id, grid]) => [id, grid ? fill(grid) : grid])));
+    return rows.map((row: any) => (row.subgrid?.columns && row.subgrid?.rows ? { ...row, subgrid: fill(row.subgrid) } : row));
   }
 
-  // Extract product column keys from the current scorecard (columns between name and priority that are user-added)
-  function getProductColumns(): { key: string; name: string }[] {
-    const currentData = getCurrentData();
-    if (!currentData) return [];
-    return currentData.columns
+  // Extract product column keys from the scorecard (columns between name and priority that are user-added)
+  function getProductColumns(columns: any[] = getCurrentData()?.columns ?? []): { key: string; name: string }[] {
+    return columns
       .filter((col: any) => !DEFAULT_COLUMN_KEYS.has(col.key) && col.key !== 'name')
       .map((col: any) => ({ key: `product_${col.key}`, name: col.name || col.key }));
   }
 
   // Build the full subgrid column set: store info + product columns
-  function buildSubgridColumns(): any[] {
-    const productCols = getProductColumns();
+  function buildSubgridColumns(columns?: any[]): any[] {
+    const productCols = getProductColumns(columns);
     const productColDefs = productCols.map(pc => ({
       key: pc.key,
       name: pc.name,
@@ -558,7 +542,7 @@ export function useSubGridHandlers({
     subgridImportWithRows, setSubgridImportWithRows,
     subgridTemplateError, setSubgridTemplateError,
     subgridTemplates, setSubgridTemplates,
-    fetchAndPopulateStores, refreshStoresForSubgrid, buildSubgridColumns, getProductColumns, syncSubgridsWithColumns,
+    fetchAndPopulateStores, refreshStoresForSubgrid, buildSubgridColumns, getProductColumns, addMissingSubgridColumns,
     backfillMarketVisitComments,
   };
 }
