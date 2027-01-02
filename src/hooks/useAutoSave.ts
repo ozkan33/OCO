@@ -96,11 +96,13 @@ export function useAutoSave<T>(
 
     try {
       const result = await saveFunction(value);
-      setStatus('saved');
+      // Edits made while this was in flight still have their own save coming.
+      const upToDate = latestDataRef.current === value || JSON.stringify(value) === lastDataRef.current;
+      setStatus(upToDate ? 'saved' : 'unsaved');
       setLastSaved(new Date());
-      setHasUnsavedChanges(false);
+      setHasUnsavedChanges(!upToDate);
       retryCountRef.current = 0;
-      clearBackup();
+      if (upToDate) clearBackup();
       onSaveSuccess?.(result);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Save failed';
@@ -110,7 +112,7 @@ export function useAutoSave<T>(
         retryCountRef.current++;
         isSavingRef.current = false;
         const delay = Math.min(1000 * Math.pow(2, retryCountRef.current), 10000);
-        timeoutRef.current = setTimeout(() => executeSave(value), delay);
+        timeoutRef.current = setTimeout(() => executeSaveRef.current(latestDataRef.current), delay);
         setStatus('unsaved');
         return;
       }
@@ -127,10 +129,10 @@ export function useAutoSave<T>(
 
     // Process queued save (if data changed while we were saving)
     if (pendingSaveRef.current !== null) {
-      const queued = pendingSaveRef.current;
       pendingSaveRef.current = null;
-      // Use setTimeout(0) to avoid deep recursion
-      setTimeout(() => executeSave(queued), 0);
+      // Use setTimeout(0) to avoid deep recursion. Save the latest data, not the
+      // queued copy, which may be older than the changes recorded since.
+      setTimeout(() => executeSaveRef.current(latestDataRef.current), 0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOnline, saveFunction, maxRetries, onSaveSuccess, onSaveError]);
@@ -235,7 +237,7 @@ export function useScoreCardAutoSave(
   options: AutoSaveOptions = {},
   resetKey?: string | number,
   resetValue?: any,
-  deltaTracker?: { peek: () => { deltas: any[]; isStructural: boolean }; flush: () => any; markStructuralChange: () => void; reset: () => void }
+  deltaTracker?: { flush: () => { deltas: any[]; isStructural: boolean }; restore: (state: { deltas: any[]; isStructural: boolean }) => void; reset: () => void }
 ) {
   // Ref to hold the real DB ID after migration (prevents ghost creation)
   const resolvedIdRef = useRef<string | null>(scoreCardId);
@@ -264,6 +266,7 @@ export function useScoreCardAutoSave(
     if (id.startsWith('scorecard_')) {
       if (isMigratingRef.current) return null;
       isMigratingRef.current = true;
+      const taken = deltaTracker?.flush();
 
       try {
         const res = await fetch('/api/scorecards', {
@@ -282,7 +285,6 @@ export function useScoreCardAutoSave(
         const created = await res.json();
         resolvedIdRef.current = created.id;
         lastModifiedRef.current = created.last_modified || null;
-        deltaTracker?.flush(); // clear any pending deltas
 
         try {
           const all = JSON.parse(localStorage.getItem('scorecards') || '[]');
@@ -295,79 +297,82 @@ export function useScoreCardAutoSave(
         return created;
       } catch (err) {
         isMigratingRef.current = false;
+        if (taken) deltaTracker?.restore(taken);
         throw err;
       }
     }
 
     // ── Check if we can do a granular delta save ─────────────────────────────
-    const deltaState = deltaTracker?.peek();
-    const canDelta = deltaState && !deltaState.isStructural && deltaState.deltas.length > 0;
+    const deltaState = deltaTracker?.flush();
+    try {
+      const canDelta = deltaState && !deltaState.isStructural && deltaState.deltas.length > 0;
 
-    if (canDelta) {
-      // ── Delta PATCH: send only changed cells ──────────────────────────────
-      const res = await fetch(`/api/scorecards/${id}/cells`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          changes: deltaState.deltas,
-          expectedLastModified: lastModifiedRef.current,
-        }),
-      });
+      if (canDelta) {
+        // ── Delta PATCH: send only changed cells ──────────────────────────────
+        const res = await fetch(`/api/scorecards/${id}/cells`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            changes: deltaState.deltas,
+            expectedLastModified: lastModifiedRef.current,
+          }),
+        });
 
-      if (res.ok) {
-        const result = await res.json();
-        lastModifiedRef.current = result.last_modified;
-        deltaTracker!.flush();
+        if (res.ok) {
+          const result = await res.json();
+          lastModifiedRef.current = result.last_modified;
 
-        try {
-          const all = JSON.parse(localStorage.getItem('scorecards') || '[]');
-          localStorage.setItem('scorecards', JSON.stringify(
-            all.map((sc: any) => sc.id === id ? { ...sc, lastModified: new Date().toISOString() } : sc)
-          ));
-        } catch { /* */ }
+          try {
+            const all = JSON.parse(localStorage.getItem('scorecards') || '[]');
+            localStorage.setItem('scorecards', JSON.stringify(
+              all.map((sc: any) => sc.id === id ? { ...sc, lastModified: new Date().toISOString() } : sc)
+            ));
+          } catch { /* */ }
 
-        return result;
+          return result;
+        }
+
+        // 409 = conflict or stale rows — fall through to full PUT
+        if (res.status !== 409) {
+          const text = await res.text();
+          let errData: any = {};
+          try { errData = JSON.parse(text); } catch { errData = { error: text }; }
+          throw new Error(errData.error || `Delta save failed: ${res.status}`);
+        }
       }
 
-      if (res.status === 409) {
-        // Conflict or stale rows — fall through to full PUT
-        deltaTracker!.markStructuralChange();
-      } else {
+      // ── Full PUT: send entire scorecard ──────────────────────────────────────
+      const res = await fetch(`/api/scorecards/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ title: data?.name || 'Untitled Scorecard', data, is_draft: true }),
+      });
+
+      if (!res.ok) {
         const text = await res.text();
         let errData: any = {};
         try { errData = JSON.parse(text); } catch { errData = { error: text }; }
-        throw new Error(errData.error || `Delta save failed: ${res.status}`);
+        throw new Error(errData.error || `Save failed: ${res.status}`);
       }
+
+      const saved = await res.json();
+      lastModifiedRef.current = saved.last_modified || null;
+
+      try {
+        const all = JSON.parse(localStorage.getItem('scorecards') || '[]');
+        localStorage.setItem('scorecards', JSON.stringify(
+          all.map((sc: any) => sc.id === id ? { ...sc, lastModified: new Date().toISOString() } : sc)
+        ));
+      } catch { /* */ }
+
+      return saved;
+    } catch (err) {
+      // Keep the changes for the retry, unless another scorecard is open now.
+      if (deltaState && resolvedIdRef.current === id) deltaTracker?.restore(deltaState);
+      throw err;
     }
-
-    // ── Full PUT: send entire scorecard ──────────────────────────────────────
-    const res = await fetch(`/api/scorecards/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ title: data?.name || 'Untitled Scorecard', data, is_draft: true }),
-    });
-
-    if (!res.ok) {
-      const text = await res.text();
-      let errData: any = {};
-      try { errData = JSON.parse(text); } catch { errData = { error: text }; }
-      throw new Error(errData.error || `Save failed: ${res.status}`);
-    }
-
-    const saved = await res.json();
-    lastModifiedRef.current = saved.last_modified || null;
-    deltaTracker?.flush(); // clear deltas after successful full save
-
-    try {
-      const all = JSON.parse(localStorage.getItem('scorecards') || '[]');
-      localStorage.setItem('scorecards', JSON.stringify(
-        all.map((sc: any) => sc.id === id ? { ...sc, lastModified: new Date().toISOString() } : sc)
-      ));
-    } catch { /* */ }
-
-    return saved;
   }, []); // No deps — uses refs internally so it never goes stale
 
   return useAutoSave(data, saveToAPI, options, resetKey, resetValue);

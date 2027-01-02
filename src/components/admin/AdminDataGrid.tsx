@@ -216,30 +216,8 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
   const [contactModalData, setContactModalData] = useState<{ name: string; telephone: string; address: string; notes: string }>({ name: '', telephone: '', address: '', notes: '' });
 
   // Subgrid state: per parent row, store columns and rows only
-  const [subGrids, setSubGrids] = useState<{ [parentId: string]: { columns: MyColumn[]; rows: Row[] } }>(() => {
-    // Lazy initialization to prevent heavy operations on mount
-    try {
-      const scorecards = JSON.parse(localStorage.getItem('scorecards') || '[]');
-      const initial: { [parentId: string]: { columns: MyColumn[]; rows: Row[] } } = {};
-
-      // Only process if scorecards is an array and not too large
-      if (Array.isArray(scorecards) && scorecards.length < 100) {
-        for (const sc of scorecards) {
-          if (sc.rows && Array.isArray(sc.rows)) {
-            for (const row of sc.rows) {
-              if (row.subgrid && row.subgrid.columns && row.subgrid.rows) {
-                initial[row.id] = { columns: row.subgrid.columns, rows: row.subgrid.rows };
-              }
-            }
-          }
-        }
-      }
-      return initial;
-    } catch (error) {
-      console.warn('Failed to initialize subgrids from localStorage:', error);
-      return {};
-    }
-  });
+  // Filled from the open scorecard only: row ids repeat across scorecards.
+  const [subGrids, setSubGrids] = useState<{ [parentId: string]: { columns: MyColumn[]; rows: Row[] } }>({});
   // Only one expanded row at a time
   const [expandedRowId, setExpandedRowId] = useState<string | number | null>(null);
   const [subgridExpanded, setSubgridExpanded] = useState(false);
@@ -347,7 +325,7 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
     handleSubGridColumnNameChange, handleSubGridDeleteRow, handleSubGridDeleteColumn,
     updateParentRowSubgrid,
     handleImportSubgridExcel, handleExportSubgridExcel,
-    syncSubgridsWithColumns,
+    addMissingSubgridColumns,
     refreshStoresForSubgrid,
     backfillMarketVisitComments,
   } = useSubGridHandlers({
@@ -621,7 +599,7 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
       updateCurrentData({ rows: updatedRows });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCategory]);
+  }, [selectedCategory, editingScoreCard?.id]);
 
 
   // Save scorecards to localStorage (debounced to avoid blocking main thread on every keystroke)
@@ -715,7 +693,8 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
     if (!selectedCategory) return null;
 
     // Check if it's a scorecard (either local with 'scorecard_' prefix or database with numeric ID)
-    const scorecard = scorecards.find(sc => sc.id === selectedCategory);
+    // Read through the ref so async callers never work from an old render.
+    const scorecard = scorecardsRef.current.find(sc => sc.id === selectedCategory);
     if (scorecard) {
       return { columns: scorecard.columns, rows: scorecard.rows };
     }
@@ -746,14 +725,10 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
       updateScoreCard(selectedCategory, updates);
 
       // CRITICAL: Update editingScoreCard state for auto-save
-      if (editingScoreCard) {
-        const updatedScorecard = {
-          ...editingScoreCard,
-          ...updates,
-          lastModified: new Date(),
-        };
-        setEditingScoreCard(updatedScorecard);
-      }
+      // Merge into the latest state: spreading a captured copy would undo newer edits.
+      setEditingScoreCard(prev => prev && prev.id === selectedCategory
+        ? { ...prev, ...updates, lastModified: new Date() }
+        : prev);
     } else {
       // Handle regular categories
       setCategoryData(prev => ({
@@ -1143,9 +1118,7 @@ export default function AdminDataGrid({ userRole, navigateToRef, refreshComments
     );
     const updatedRows = currentData.rows.map(row => ({ ...row, [key]: '' }));
     deltaTracker.markStructuralChange();
-    updateCurrentData({ columns: updatedColumns, rows: updatedRows });
-    // Sync all existing subgrids with the new product column
-    setTimeout(() => syncSubgridsWithColumns(), 0);
+    updateCurrentData({ columns: updatedColumns, rows: addMissingSubgridColumns(updatedColumns, updatedRows) });
     setShowAddColModal(false);
     setNewColName('');
     setColError('');

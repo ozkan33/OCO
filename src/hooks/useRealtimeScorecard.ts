@@ -28,6 +28,9 @@ export function useRealtimeScorecard({
 
   // Keep ref in sync
   isSavingRef.current = isSaving;
+  // The subscription outlives renders; a captured callback would miss unsaved edits.
+  const onRemoteUpdateRef = useRef(onRemoteUpdate);
+  onRemoteUpdateRef.current = onRemoteUpdate;
 
   // Suppress echoes: after our own save, ignore updates for 3 seconds
   const suppressEcho = useCallback(() => {
@@ -62,7 +65,7 @@ export function useRealtimeScorecard({
 
           const newData = payload.new as any;
           if (newData?.data && newData?.last_modified) {
-            onRemoteUpdate(newData.data, newData.last_modified);
+            onRemoteUpdateRef.current(newData.data, newData.last_modified);
           }
         }
       )
