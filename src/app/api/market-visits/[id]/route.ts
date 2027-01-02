@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '../../../../../lib/supabaseAdmin';
 import { getUserFromToken } from '../../../../../lib/apiAuth';
 import { capitalizeEmailPrefix } from '../../../../../lib/commentAuthors';
+import { addVisitNotes, removeVisitNotes, visitNoteText } from '../../../../../lib/visitNotes';
 import { logger } from '../../../../../lib/logger';
 import { Capability, hasCapability, getRoleFromUser } from '../../../../../lib/rbac';
 
@@ -73,6 +74,15 @@ export async function PUT(
       return NextResponse.json({ error: 'No fields to update' }, { status: 400 });
     }
 
+    const { data: before, error: beforeErr } = await supabaseAdmin
+      .from('market_visits')
+      .select('id, user_id, visit_date, store_name, note, brands, created_at')
+      .eq('id', id)
+      .single();
+    if (beforeErr || !before) {
+      return NextResponse.json({ error: 'Visit not found' }, { status: 404 });
+    }
+
     const { data: updated, error } = await supabaseAdmin
       .from('market_visits')
       .update(updates)
@@ -85,13 +95,26 @@ export async function PUT(
       return NextResponse.json({ error: 'Failed to update visit' }, { status: 500 });
     }
 
+    const oldBrands: string[] = before.brands || [];
+    const newBrands: string[] = updated.brands || [];
+    const removedBrands = oldBrands.filter(b => !newBrands.includes(b));
+    const addedBrands = newBrands.filter(b => !oldBrands.includes(b));
+
+    if (removedBrands.length > 0) {
+      try {
+        await removeVisitNotes(before, removedBrands);
+      } catch (removeErr) {
+        logger.error('Removing visit notes failed:', removeErr);
+      }
+    }
+
     // Sync note changes to auto-generated comments linked by market_visit_id.
     // Using the id avoids the same-day prefix-match bug where two visits on
     // the same date clobbered each other's auto-comment text.
     // The comment text embeds the date and store, so those edits resync it too.
     if (body.note !== undefined || body.store_name !== undefined || body.visit_date !== undefined) {
       try {
-        const newText = `[Market Visit — ${updated.visit_date} · ${updated.store_name || ''}] ${updated.note || ''}`;
+        const newText = visitNoteText(updated.visit_date, updated.store_name, updated.note);
         const { data: updatedComments, error: syncErr } = await supabaseAdmin
           .from('comments')
           .update({ text: newText, updated_at: new Date().toISOString() })
@@ -172,6 +195,30 @@ export async function PUT(
       } catch (syncErr) {
         logger.error('Comment sync error:', syncErr);
       }
+    }
+
+    if (addedBrands.length > 0 && updated.store_name && updated.note) {
+      const actor = auth.user!;
+      // The note belongs to whoever logged the visit, even when an admin or KAM
+      // is the one changing the brand.
+      let author = { id: actor.id, email: actor.email || '' };
+      if (before.user_id && before.user_id !== actor.id) {
+        const { data: owner } = await supabaseAdmin.auth.admin.getUserById(before.user_id);
+        if (owner?.user) author = { id: owner.user.id, email: owner.user.email || '' };
+      }
+      await addVisitNotes({
+        visitId: id,
+        visitDate: updated.visit_date,
+        storeName: updated.store_name,
+        note: updated.note,
+        brands: addedBrands,
+        author,
+        actor: {
+          id: actor.id,
+          name: actor.user_metadata?.name || (actor.email ? capitalizeEmailPrefix(actor.email) : 'Admin'),
+        },
+        createdAt: before.created_at,
+      });
     }
 
     return NextResponse.json(updated);

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { getUserFromToken } from '../../../../lib/apiAuth';
 import { logger } from '../../../../lib/logger';
-import { bestMatch } from '../../../../lib/marketVisitMatcher';
+import { addVisitNotes } from '../../../../lib/visitNotes';
 import { resolveAuthorInfo } from '../../../../lib/commentAuthors';
 import { Capability, hasCapability, getRoleFromUser } from '../../../../lib/rbac';
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
@@ -171,138 +171,15 @@ export async function POST(request: Request) {
     // brands' scorecards whoever created them and whichever internal role
     // (Admin, KAM, FSR) logged the visit.
     if (storeName && note) {
-      try {
-        const { data: matchedScorecards } = await supabaseAdmin
-          .from('user_scorecards')
-          .select('id, title, data')
-          .in('title', brands);
-
-        if (matchedScorecards && matchedScorecards.length > 0) {
-          const adminName = user.user_metadata?.name || user.email?.split('@')[0] || 'Admin';
-          const timestamp = new Date().toISOString();
-
-          for (const sc of matchedScorecards) {
-            const rows = sc.data?.rows || [];
-
-            // Pick the overall best match across BOTH top-level chain names and
-            // every chain's subgrid. Critical ordering: a weak cross-chain
-            // subgrid hit (e.g. "Woodbury" in L&B's subgrid for a typed
-            // "Kowalski's Woodbury") must not pre-empt an exact chain-row name
-            // match on the correct chain.
-            let matchedRow: any = null;
-            let matchedSubRow: any = null;
-            let bestScore = 0;
-
-            const chainHit = bestMatch(rows as any[], (r: any) => r?.name, storeName);
-            if (chainHit && chainHit.score > bestScore) {
-              bestScore = chainHit.score;
-              matchedRow = chainHit.item;
-              matchedSubRow = null;
-            }
-
-            for (const r of rows) {
-              const subRows = r?.subgrid?.rows;
-              if (!Array.isArray(subRows)) continue;
-              const hit = bestMatch(subRows as any[], (sr: any) => sr?.store_name, storeName);
-              if (hit && hit.score > bestScore) {
-                bestScore = hit.score;
-                matchedRow = r;
-                matchedSubRow = hit.item;
-              }
-            }
-
-            if (matchedRow) {
-              // Insert comment on the matched row. Embed the visited store name
-              // so downstream UI can show *which* market visit each note came
-              // from (older comments without this suffix render gracefully).
-              const commentText = `[Market Visit — ${visitDate} · ${storeName}] ${note}`;
-              const { data: comment, error: commentErr } = await supabaseAdmin
-                .from('comments')
-                .insert({
-                  scorecard_id: sc.id,
-                  user_id: user.id,
-                  user_email: user.email || '',
-                  row_id: String(matchedRow.id),
-                  text: commentText,
-                  market_visit_id: visit.id,
-                  created_at: timestamp,
-                  updated_at: timestamp,
-                })
-                .select('id')
-                .single();
-
-              if (commentErr) {
-                logger.error('Auto-comment insert failed:', commentErr);
-                continue;
-              }
-
-              // ── Auto-fill subgrid comment ──
-              // If we matched a specific subgrid row, comment only on that store.
-              // Otherwise (chain-level match), comment on every subgrid row whose
-              // name scores against the typed visit — but only one row with
-              // the best score, to avoid fanning out across multiple stores.
-              const subRowsToComment: any[] = matchedSubRow
-                ? [matchedSubRow]
-                : (() => {
-                    const fanoutHit = bestMatch(
-                      (matchedRow.subgrid?.rows || []) as any[],
-                      (sr: any) => sr?.store_name,
-                      storeName,
-                    );
-                    return fanoutHit ? [fanoutHit.item] : [];
-                  })();
-
-              for (const subRow of subRowsToComment) {
-                const { error: subCommentErr } = await supabaseAdmin
-                  .from('comments')
-                  .insert({
-                    scorecard_id: sc.id,
-                    user_id: user.id,
-                    user_email: user.email || '',
-                    row_id: subRow.store_name, // store name as row_id for subgrid
-                    parent_row_id: String(matchedRow.id), // link to parent row
-                    text: commentText,
-                    market_visit_id: visit.id,
-                    created_at: timestamp,
-                    updated_at: timestamp,
-                  });
-                if (subCommentErr) logger.error('Subgrid comment insert failed:', subCommentErr);
-              }
-
-              // Notify brand users assigned to this scorecard
-              const { data: assignments } = await supabaseAdmin
-                .from('brand_user_assignments')
-                .select('user_id')
-                .eq('scorecard_id', sc.id);
-
-              if (assignments && assignments.length > 0 && comment) {
-                const rowName = matchedRow.name || `Row ${matchedRow.id}`;
-                const message = `${adminName} added a market visit note on ${rowName} in ${sc.title}`;
-                const notifs = assignments.map((a: { user_id: string }) => ({
-                  recipient_role: 'BRAND',
-                  recipient_user_id: a.user_id,
-                  actor_user_id: user.id,
-                  actor_name: adminName,
-                  action_type: 'market_visit_comment_added',
-                  scorecard_id: sc.id,
-                  scorecard_name: sc.title,
-                  row_id: String(matchedRow.id),
-                  row_name: rowName,
-                  store_name: storeName,
-                  comment_id: comment.id,
-                  message,
-                  is_read: false,
-                }));
-                const { error: notifErr } = await supabaseAdmin.from('notifications').insert(notifs);
-                if (notifErr) logger.error('Market visit notification failed:', notifErr);
-              }
-            }
-          }
-        }
-      } catch (autoCommentErr) {
-        // Non-fatal — don't fail the visit upload
-        logger.error('Auto-comment from market visit failed:', autoCommentErr);
-      }
+      await addVisitNotes({
+        visitId: visit.id,
+        visitDate,
+        storeName,
+        note,
+        brands,
+        author: { id: user.id, email: user.email || '' },
+        actor: { id: user.id, name: user.user_metadata?.name || user.email?.split('@')[0] || 'Admin' },
+      });
     }
 
     const signedUrl = await signPhoto(storagePath);
