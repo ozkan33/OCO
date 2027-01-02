@@ -151,7 +151,7 @@ export default function TasksPage() {
         <PageHeader
           title="Tasks"
           description="Work for the team, by brand and retailer. Clients can't see tasks."
-          actions={data?.canCreate ? <button type="button" onClick={() => setDraft(EMPTY)} className={btn.primary}><FiPlus className="h-4 w-4" />Add task</button> : undefined}
+          actions={data ? <button type="button" onClick={() => setDraft(EMPTY)} className={btn.primary}><FiPlus className="h-4 w-4" />Add task</button> : undefined}
         />
 
         {problem ? (
@@ -168,7 +168,7 @@ export default function TasksPage() {
               <Select label="Brand" empty="All brands" value={brand} onChange={setBrand} options={brands} />
               <Select label="Customer" empty="All customers" value={customer} onChange={setCustomer} options={customers} />
               <Select label="Category" empty="All categories" value={category} onChange={setCategory} options={plain(TASK_CATEGORIES)} />
-              <Select label="Whose tasks" value={mine} onChange={v => setMine(v as typeof mine)} options={[{ value: 'all', label: "Everyone's tasks" }, { value: 'assigned', label: 'Assigned to me' }, { value: 'created', label: 'Created by me' }]} />
+              <Select label="Whose tasks" value={mine} onChange={v => setMine(v as typeof mine)} options={[{ value: 'all', label: data.seesAll ? "Everyone's tasks" : 'All my tasks' }, { value: 'assigned', label: 'Assigned to me' }, { value: 'created', label: 'Created by me' }]} />
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="max-w-full overflow-x-auto">
@@ -183,7 +183,7 @@ export default function TasksPage() {
             </div>
 
             {shown.length === 0 ? (
-              <Card><EmptyState icon={<FiCheckSquare className="h-5 w-5" />} title={data.tasks.length ? 'No tasks match these filters' : 'No tasks yet'} description={data.tasks.length ? 'Clear a filter to see more.' : data.canCreate ? 'Add the first one and assign it to your team.' : 'Tasks assigned to you will appear here.'} /></Card>
+              <Card><EmptyState icon={<FiCheckSquare className="h-5 w-5" />} title={data.tasks.length ? 'No tasks match these filters' : 'No tasks yet'} description={data.tasks.length ? 'Clear a filter to see more.' : data.seesAll ? 'Add the first one and assign it to your team.' : 'Tasks you create or are assigned will appear here.'} /></Card>
             ) : (
               <ul className="space-y-3">
                 {shown.map(t => {
@@ -225,7 +225,7 @@ export default function TasksPage() {
         )}
       </main>
 
-      <Drawer open={!!draft && !!data?.canCreate} onClose={() => setDraft(null)} title="New task" width={520}>
+      <Drawer open={!!draft && !!data} onClose={() => setDraft(null)} title="New task" width={520}>
         {draft && data && (
           <form className="space-y-4" onSubmit={e => { e.preventDefault(); save(); }}>
             <Labelled label="Title"><input required maxLength={300} value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} className={`${FIELD} h-10`} /></Labelled>

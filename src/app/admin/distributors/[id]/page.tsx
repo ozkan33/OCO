@@ -36,6 +36,7 @@ export default function DistributorPage() {
   const [list, setList] = useState<Distributor[] | null>(null);
   const [scorecards, setScorecards] = useState<any[]>([]);
   const [canManage, setCanManage] = useState(false);
+  const [canOpenScorecards, setCanOpenScorecards] = useState(false);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<View>('brand');
   const [editing, setEditing] = useState(false);
@@ -50,6 +51,7 @@ export default function DistributorPage() {
       const [d, sc] = await Promise.all([get('/api/distributors'), get('/api/scorecards')]);
       setScorecards(Array.isArray(sc) ? sc : []);
       setCanManage(d.canManage);
+      setCanOpenScorecards(d.canOpenScorecards);
       setList(d.distributors);
     } catch {
       setFailed(true);
@@ -63,7 +65,9 @@ export default function DistributorPage() {
   const brands = groupBy(placements, p => p.brand).sort((a, b) => b[1].filter(isCarried).length - a[1].filter(isCarried).length);
   const retailers = groupBy(placements.filter(p => !p.own), p => p.retailerKey).sort((a, b) => b[1].filter(isCarried).length - a[1].filter(isCarried).length);
   const carriedItems = new Set(placements.filter(isCarried).map(p => `${p.brand}|${p.item}`)).size;
-  const rowHref = (p: Placement) => `/admin/dashboard?scorecard=${encodeURIComponent(p.scorecardId)}&row=${encodeURIComponent(p.rowId)}`;
+  const rowHref = (p: Placement) => (canOpenScorecards
+    ? `/admin/dashboard?scorecard=${encodeURIComponent(p.scorecardId)}&row=${encodeURIComponent(p.rowId)}`
+    : `/admin/brands/${encodeURIComponent(p.scorecardId)}`);
 
   return (
     <div className="min-h-screen bg-slate-50">

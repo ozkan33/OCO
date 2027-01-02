@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   try {
     const user = await getUserFromToken(request);
     const role = getRoleFromUser(user);
-    if (!hasCapability(role, Capability.SCORECARD_READ) || !hasCapability(role, Capability.ADMIN_ACCESS)) {
+    if (!hasCapability(role, Capability.SALES_READ) || !hasCapability(role, Capability.ADMIN_ACCESS)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -26,6 +26,13 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
+    // Field reps have no scorecard access, only the chain and item data behind the sales pages.
+    if (!hasCapability(role, Capability.SCORECARD_READ)) {
+      return NextResponse.json((scorecards ?? []).map(sc => ({
+        id: sc.id, title: sc.title,
+        data: { columns: sc.data?.columns ?? [], rows: (sc.data?.rows ?? []).map(({ subgrid: _stores, ...row }: any) => row) },
+      })));
+    }
     return NextResponse.json(scorecards);
   } catch (error) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

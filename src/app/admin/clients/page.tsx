@@ -592,7 +592,7 @@ export default function ClientsPage() {
                         {bu.role ? ROLE_LABELS[bu.role] : 'No role'}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-slate-500">{bu.role === Role.KEY_ACCOUNT_MANAGER || bu.role === Role.ADMIN ? 'All' : bu.role === Role.FIELD_SALES_REP ? 'None' : bu.assignments?.length || 0}</td>
+                    <td className="px-4 py-3 text-slate-500">{bu.role && bu.role !== Role.BRAND ? 'All' : bu.assignments?.length || 0}</td>
                     <td className="px-4 py-3">
                       {bu.is_active
                         ? bu.must_change_password
@@ -979,8 +979,8 @@ export default function ClientsPage() {
                   </select>
                   <p className="mt-1 text-xs text-slate-500">
                     {formRole === Role.BRAND && 'External brand client — sees their brand\'s scorecard, master scorecard, and market visits.'}
-                    {formRole === Role.KEY_ACCOUNT_MANAGER && 'Internal employee — sees scorecard, master scorecard, and market visits.'}
-                    {formRole === Role.FIELD_SALES_REP && 'Internal employee — sees only market visits.'}
+                    {formRole === Role.KEY_ACCOUNT_MANAGER && 'Internal employee — edits scorecards, sales pages and market visits.'}
+                    {formRole === Role.FIELD_SALES_REP && 'Internal employee — views brands, retailers and sales pages, and adds market visits. No scorecards.'}
                   </p>
                 </div>
                 <div className="grid grid-cols-2 gap-4">

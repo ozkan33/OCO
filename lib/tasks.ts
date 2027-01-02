@@ -41,10 +41,11 @@ export async function requireStaff(request: Request): Promise<Actor> {
 
 export const canManageAny = (a: Actor) => hasCapability(a.role, Capability.SCORECARD_WRITE);
 
-// Field reps see only work they created or were assigned, matching the rest of
-// the app, where they have no scorecard access.
+export const seesAllTasks = (a: Actor) => hasCapability(a.role, Capability.ADMIN_FULL);
+
+// Everyone but admins sees only work they created or were assigned.
 export const canSeeTask = (a: Actor, t: { created_by: string | null; task_deliverables: { assignee_id: string | null }[] }) =>
-  canManageAny(a) || t.created_by === a.id || t.task_deliverables.some(d => d.assignee_id === a.id);
+  seesAllTasks(a) || t.created_by === a.id || t.task_deliverables.some(d => d.assignee_id === a.id);
 
 export async function loadTaskFor(actor: Actor, id: string) {
   if (!z.string().uuid().safeParse(id).success) throw new HttpError(404, 'Task not found');

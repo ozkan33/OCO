@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '../../../../lib/supabaseAdmin';
 import { Role } from '../../../../lib/rbac';
-import { assertStaffAssignees, brandNameFor, canManageAny, canSeeTask, createTaskSchema, handleTaskRoute, HttpError, listTeam, requireStaff } from '../../../../lib/tasks';
+import { assertStaffAssignees, brandNameFor, canManageAny, canSeeTask, createTaskSchema, handleTaskRoute, listTeam, requireStaff, seesAllTasks } from '../../../../lib/tasks';
 import { notifyTask } from '../../../../lib/taskNotifications';
 import type { Task, TaskListResponse } from '../../../../lib/taskTypes';
 
@@ -36,7 +36,7 @@ export async function GET(request: Request) {
       canEdit: manage || t.created_by === actor.id,
       canDelete: actor.role === Role.ADMIN || t.created_by === actor.id,
     }));
-    const body: TaskListResponse = { tasks, team, people: Object.fromEntries(team.map(p => [p.id, p.name])), me: actor.id, canCreate: manage };
+    const body: TaskListResponse = { tasks, team, people: Object.fromEntries(team.map(p => [p.id, p.name])), me: actor.id, seesAll: seesAllTasks(actor) };
     return NextResponse.json(body);
   });
 }
@@ -45,7 +45,6 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   return handleTaskRoute(async () => {
     const actor = await requireStaff(request);
-    if (!canManageAny(actor)) throw new HttpError(403, 'Forbidden');
     const input = createTaskSchema.parse(await request.json());
     const [brand] = await Promise.all([brandNameFor(input.scorecardId), assertStaffAssignees(input.deliverables.map(d => d.assigneeId))]);
 

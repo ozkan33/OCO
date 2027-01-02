@@ -16,7 +16,7 @@ type Note = { id: string; row_id: string | number; parent_row_id: string | null;
 const post = (url: string, method: string, body: unknown) => sendJson(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const isoOf = (raw: string) => { const d = new Date(raw); return raw && !isNaN(d.getTime()) ? format(d, 'yyyy-MM-dd') : ''; };
 
-export default function PlacementDrawer({ entry, kind, brandId, onChanged }: { entry: PlacementEntry; kind: 'retailer' | 'distributor'; brandId: string; onChanged: () => void }) {
+export default function PlacementDrawer({ entry, kind, brandId, canEdit, onChanged }: { entry: PlacementEntry; kind: 'retailer' | 'distributor'; brandId: string; canEdit: boolean; onChanged: () => void }) {
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [rowId, setRowId] = useState(entry.rows[0].id);
@@ -78,7 +78,7 @@ export default function PlacementDrawer({ entry, kind, brandId, onChanged }: { e
         <Link href={entry.href} className={`${btn.ghost} -ml-2.5 mt-1`}>All brands at {entry.name}<FiArrowRight className="h-3.5 w-3.5" /></Link>
       </section>
 
-      {entry.rows.length > 1 && (
+      {canEdit && entry.rows.length > 1 && (
         <label className="block">
           <span className="mb-1 block text-xs font-medium text-slate-500">Add notes and reviews to</span>
           <select value={rowId} onChange={e => { setRowId(e.target.value); setDate(isoOf(entry.rows.find(r => r.id === e.target.value)?.review ?? '')); }} className={FIELD}>
@@ -92,21 +92,22 @@ export default function PlacementDrawer({ entry, kind, brandId, onChanged }: { e
         {reviews.map(r => (
           <p key={r.id} className="mt-1.5 flex items-center gap-2 text-sm text-slate-700"><FiCalendar className="h-4 w-4 text-slate-400" />{isoOf(r.review) ? format(new Date(r.review), 'MMM d, yyyy') : r.review}{entry.rows.length > 1 && ` · ${r.name}`}{r.buyer && ` · Buyer: ${r.buyer}`}</p>
         ))}
-        <div className="mt-2 flex gap-2">
+        {!canEdit && reviews.length === 0 && <p className="mt-2 text-sm text-slate-500">No date set.</p>}
+        {canEdit && <><div className="mt-2 flex gap-2">
           <input type="date" aria-label={`Category review date for ${row.name}`} value={date} onChange={e => setDate(e.target.value)} className={FIELD} />
           <button type="button" disabled={busy || !date || date === isoOf(row.review)} onClick={() => saveReview(date)} className={`${btn.secondary} shrink-0`}>{row.review ? 'Change date' : 'Add review'}</button>
           {row.review && <button type="button" disabled={busy} onClick={() => { setDate(''); saveReview(''); }} className={`${btn.ghost} shrink-0`}>Remove</button>}
         </div>
-        <p className="mt-1.5 text-xs text-slate-500">Saved to the Category Review date on the scorecard, one per row.</p>
+        <p className="mt-1.5 text-xs text-slate-500">Saved to the Category Review date on the scorecard, one per row.</p></>}
       </section>
 
       <section>
         <h3 className="text-sm font-semibold text-slate-900">Notes</h3>
-        <textarea aria-label="New note" rows={3} maxLength={5000} value={text} onChange={e => setText(e.target.value)} placeholder={`Note about ${row.name}`} className={`${FIELD} mt-2 !h-auto py-2`} />
+        {canEdit && <><textarea aria-label="New note" rows={3} maxLength={5000} value={text} onChange={e => setText(e.target.value)} placeholder={`Note about ${row.name}`} className={`${FIELD} mt-2 !h-auto py-2`} />
         <div className="mt-2 flex items-center justify-between gap-3">
           <p className="text-xs text-slate-500">This brand&apos;s client login can read notes.</p>
           <button type="button" disabled={busy || !text.trim()} onClick={addNote} className={`${btn.primary} shrink-0`}>Add note</button>
-        </div>
+        </div></>}
         {failed ? <p className="mt-3 text-sm text-rose-700">Couldn&apos;t load notes. Close this panel and open it again.</p>
           : !notes ? <div className="mt-3 h-16 animate-pulse rounded-xl bg-slate-100" />
           : shown.length === 0 ? <p className="mt-3 text-sm text-slate-500">No notes yet.</p> : (

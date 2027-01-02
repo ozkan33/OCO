@@ -12,7 +12,7 @@ import { STATUS_COLOR } from '../../../../lib/chainKey';
 import { marginOf } from '../../../../lib/productSheet';
 import type { Listing } from '../../../../lib/sales';
 
-type Data = { listings: Listing[]; photoUrls: Record<string, string>; isAdmin: boolean; setupRequired: boolean };
+type Data = { listings: Listing[]; photoUrls: Record<string, string>; isAdmin: boolean; canEdit: boolean; setupRequired: boolean };
 const STEP = 100;
 const NONE = '(none)';
 const money = (n: number | null) => (n === null ? '–' : `$${n.toFixed(2)}`);
@@ -36,7 +36,7 @@ function CodeCell({ listing, field, label, disabled, onSaved }: { listing: Listi
   return (
     <input aria-label={`${label} for ${listing.item} at ${listing.retailer}`} value={value} maxLength={60} disabled={disabled} placeholder="–" onChange={e => setValue(e.target.value)} onBlur={save}
       onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setValue(listing[field]); }}
-      className="h-9 w-28 rounded-lg border border-transparent bg-transparent px-2 text-sm text-slate-700 hover:border-slate-200 focus:border-blue-400 focus:bg-white focus:outline-none" />
+      className="h-9 w-28 rounded-lg border border-transparent bg-transparent px-2 text-sm text-slate-700 enabled:hover:border-slate-200 focus:border-blue-400 focus:bg-white focus:outline-none" />
   );
 }
 
@@ -114,8 +114,8 @@ export default function ListingsPage() {
                               <td className="px-4 py-2.5 tabular-nums text-slate-700">{money(l.srp)}</td>
                               <td className="px-4 py-2.5">{l.route.length ? l.route.map((r, i) => <span key={r.name}>{i > 0 && ', '}{r.id ? <Link href={`/admin/distributors/${r.id}`} className="text-slate-700 hover:text-blue-700 hover:underline">{r.name}</Link> : r.name}</span>) : <span className="text-slate-400">Not set</span>}</td>
                               {data.isAdmin && <><td className="px-4 py-2.5 tabular-nums text-slate-700">{money(l.cost)}</td><td className="px-4 py-2.5 tabular-nums text-slate-700">{margin === null ? '–' : `${Math.round(margin * 100)}%`}</td></>}
-                              <td className="px-2 py-1"><CodeCell listing={l} field="distCode" label="Distributor item code" disabled={data.setupRequired} onSaved={onSaved} /></td>
-                              <td className="px-2 py-1"><CodeCell listing={l} field="retailerCode" label="Retailer item code" disabled={data.setupRequired} onSaved={onSaved} /></td>
+                              <td className="px-2 py-1"><CodeCell listing={l} field="distCode" label="Distributor item code" disabled={data.setupRequired || !data.canEdit} onSaved={onSaved} /></td>
+                              <td className="px-2 py-1"><CodeCell listing={l} field="retailerCode" label="Retailer item code" disabled={data.setupRequired || !data.canEdit} onSaved={onSaved} /></td>
                             </tr>
                           );
                         })}

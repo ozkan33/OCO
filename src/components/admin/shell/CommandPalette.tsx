@@ -15,14 +15,14 @@ export default function CommandPalette({ open, onClose, role }: { open: boolean;
   const [scorecards, setScorecards] = useState<{ id: string; title: string; rows: number }[] | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const canSeeScorecards = role === 'ADMIN' || role === 'KEY_ACCOUNT_MANAGER';
+  const canSeeBrands = role === 'ADMIN' || role === 'KEY_ACCOUNT_MANAGER' || role === 'FIELD_SALES_REP';
 
   useEffect(() => {
     if (!open) return;
     setQuery('');
     setCursor(0);
     requestAnimationFrame(() => inputRef.current?.focus());
-    if (canSeeScorecards && scorecards === null) {
+    if (canSeeBrands && scorecards === null) {
       fetch('/api/scorecards', { credentials: 'include' })
         .then(r => (r.ok ? r.json() : []))
         .then((list: any[]) =>
@@ -32,7 +32,7 @@ export default function CommandPalette({ open, onClose, role }: { open: boolean;
         )
         .catch(() => setScorecards([]));
     }
-  }, [open, canSeeScorecards, scorecards]);
+  }, [open, canSeeBrands, scorecards]);
 
   const entries = useMemo<Entry[]>(() => {
     const pages: Entry[] = (role ? NAV_BY_ROLE[role] ?? [] : []).flatMap(s =>
@@ -85,14 +85,14 @@ export default function CommandPalette({ open, onClose, role }: { open: boolean;
               else if (e.key === 'ArrowUp') { e.preventDefault(); setCursor(c => Math.max(c - 1, 0)); }
               else if (e.key === 'Enter') go(entries[cursor]);
             }}
-            placeholder="Jump to a brand scorecard or page…"
+            placeholder="Jump to a brand or page…"
             className="h-14 flex-1 bg-transparent text-[15px] text-slate-900 outline-none focus-visible:outline-none placeholder:text-slate-400"
           />
           <kbd className="rounded-md border border-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-400">ESC</kbd>
         </div>
         <ul className="max-h-[50vh] overflow-y-auto p-2" role="listbox">
           {entries.length === 0 && (
-            <li className="px-3 py-8 text-center text-sm text-slate-500">{scorecards === null && canSeeScorecards ? 'Loading…' : 'No matches'}</li>
+            <li className="px-3 py-8 text-center text-sm text-slate-500">{scorecards === null && canSeeBrands ? 'Loading…' : 'No matches'}</li>
           )}
           {entries.map((e, i) => (
             <li key={e.id} role="option" aria-selected={i === cursor}>

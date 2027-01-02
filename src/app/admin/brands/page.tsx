@@ -7,6 +7,7 @@ import AdminHeader from '@/components/admin/AdminHeader';
 import BrandAvatar from '@/components/admin/BrandAvatar';
 import { Card, EmptyState, PageHeader, btn } from '@/components/ui/kit';
 import { SCORECARD_SYSTEM_KEYS } from '../../../../lib/chainKey';
+import { Capability, hasCapability } from '../../../../lib/rbac';
 
 type Brand = { id: string; name: string; chains: number; items: number; authorized: number };
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
@@ -15,8 +16,10 @@ export default function BrandsPage() {
   const [brands, setBrands] = useState<Brand[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
+  const [canOpenScorecards, setCanOpenScorecards] = useState(false);
 
   useEffect(() => {
+    fetch('/api/auth/me', { credentials: 'include' }).then(r => (r.ok ? r.json() : null)).then(d => setCanOpenScorecards(hasCapability(d?.user?.role, Capability.SCORECARD_WRITE))).catch(() => {});
     fetch('/api/scorecards', { credentials: 'include' })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((list: any[]) => setBrands(list.map(sc => {
@@ -36,8 +39,8 @@ export default function BrandsPage() {
       <main className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-8 sm:py-8">
         <PageHeader
           title="Brands"
-          description="Open a brand for its story, products, files, scorecard and where it's sold."
-          actions={<Link href="/admin/dashboard" className={`${btn.secondary} max-sm:hidden`}><FiGrid className="h-4 w-4" />All scorecards</Link>}
+          description="Open a brand for its story, products, files and where it's sold."
+          actions={canOpenScorecards ? <Link href="/admin/dashboard" className={`${btn.secondary} max-sm:hidden`}><FiGrid className="h-4 w-4" />All scorecards</Link> : undefined}
         />
         <label className="relative block sm:w-80">
           <FiSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

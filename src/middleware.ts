@@ -89,8 +89,8 @@ async function tryRefresh(
   }
 }
 
-const FSR_PAGES = ['/admin/market-visits', '/admin/tasks'];
-const KAM_PAGES = ['/admin/brands', '/admin/category-reviews', '/admin/listings', '/admin/promotions', '/admin/dashboard', '/admin/distributors', '/admin/market-visits', '/admin/retailers', '/admin/tasks'];
+const FSR_PAGES = ['/admin/brands', '/admin/category-reviews', '/admin/listings', '/admin/promotions', '/admin/distributors', '/admin/market-visits', '/admin/retailers', '/admin/tasks'];
+const KAM_PAGES = [...FSR_PAGES, '/admin/dashboard'];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

@@ -7,7 +7,7 @@ import { btn } from '@/components/ui/kit';
 import { sendJson } from './ProductForm';
 
 // Save and delete buttons for a record kept at `url` (new) or `url/id`.
-export default function RecordForm({ url, id, noun, body, onDone, children }: { url: string; id: string | null; noun: string; body: unknown; onDone: () => void; children: ReactNode }) {
+export default function RecordForm({ url, id, noun, body, onDone, readOnly = false, children }: { url: string; id: string | null; noun: string; body: unknown; onDone: () => void; readOnly?: boolean; children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const send = async (method: 'POST' | 'PUT' | 'DELETE', message: string) => {
@@ -19,6 +19,7 @@ export default function RecordForm({ url, id, noun, body, onDone, children }: { 
     } catch (e) { toast.error((e as Error).message); setBusy(false); }
   };
   const Noun = noun[0].toUpperCase() + noun.slice(1);
+  if (readOnly) return <fieldset disabled className="space-y-4 [&_input]:bg-slate-100 [&_select]:bg-slate-100 [&_textarea]:bg-slate-100">{children}</fieldset>;
   return (
     <form onSubmit={e => { e.preventDefault(); send(id ? 'PUT' : 'POST', id ? `${Noun} saved` : `${Noun} added`); }} className="space-y-4">
       {children}

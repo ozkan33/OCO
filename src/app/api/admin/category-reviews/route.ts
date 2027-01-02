@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '../../../../../lib/supabaseAdmin';
-import { handleTaskRoute } from '../../../../../lib/tasks';
-import { requireManager } from '../../../../../lib/brandPageServer';
+import { canManageAny, handleTaskRoute } from '../../../../../lib/tasks';
+import { requireManager, requireSalesViewer } from '../../../../../lib/brandPageServer';
 import { mapReview, reviewSchema } from '../../../../../lib/salesServer';
 
 export async function GET(request: Request) {
   return handleTaskRoute(async () => {
-    await requireManager(request);
+    const viewer = await requireSalesViewer(request);
     const rows: any[] = [];
     for (let from = 0; ; from += 1000) {
       const { data, error } = await supabaseAdmin.from('category_reviews').select('*').order('created_at').order('id').range(from, from + 999);
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
       rows.push(...data);
       if (data.length < 1000) break;
     }
-    return NextResponse.json({ reviews: rows.map(mapReview) });
+    return NextResponse.json({ reviews: rows.map(mapReview), canEdit: canManageAny(viewer) });
   });
 }
 
