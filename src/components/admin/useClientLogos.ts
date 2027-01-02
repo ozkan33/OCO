@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { findRetailerFavicon } from '@/lib/retailerLogos';
 import { findBrandLogo } from '@/lib/brandLogos';
+import { compactName, containsWords, findNamedIcon } from '@/lib/namedIcons';
 
 export interface ClientLogo {
   id: string;
@@ -50,12 +51,16 @@ export function findLogo(logos: ClientLogo[], name: string | null | undefined): 
   const target = normalize(name);
   if (!target) return null;
   // 1. Exact match against the uploaded client_logos (brand logos live here).
-  const exact = logos.find(l => normalize(l.label) === target);
+  const exact = logos.find(l => normalize(l.label) === target)
+    ?? logos.find(l => compactName(l.label) === compactName(name));
   if (exact) return exact.image_url;
-  // 2. Substring match against client_logos (both directions).
+  const named = findNamedIcon(name);
+  if (named) return named;
+  // 2. Whole-word match against client_logos (both directions).
+  const words = target.replace(/'/g, '');
   const partial = logos.find(l => {
-    const n = normalize(l.label);
-    return n && (n.includes(target) || target.includes(n));
+    const n = normalize(l.label).replace(/'/g, '');
+    return n && containsWords(n, words);
   });
   if (partial) return partial.image_url;
   // 3. Bundled retailer favicon catalogue (Hy-Vee, Lunds & Byerlys, …) —
