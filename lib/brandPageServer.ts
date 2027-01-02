@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { supabaseAdmin } from './supabaseAdmin';
 import { resolveAuthorInfo } from './commentAuthors';
-import { Role } from './rbac';
+import { Capability, hasCapability, Role } from './rbac';
 import { canManageAny, HttpError, requireStaff, type Actor } from './tasks';
 import { mapProduct } from './products';
 import { BRAND_BUCKET, type BrandPageData } from './brandPage';
@@ -16,8 +16,14 @@ export async function requireManager(request: Request): Promise<Actor> {
   return actor;
 }
 
-export async function requireBrand(request: Request, id: string): Promise<{ actor: Actor; id: string; title: string; data: any }> {
-  const actor = await requireManager(request);
+export async function requireSalesViewer(request: Request): Promise<Actor> {
+  const actor = await requireStaff(request);
+  if (!hasCapability(actor.role, Capability.SALES_READ)) throw new HttpError(403, 'Forbidden');
+  return actor;
+}
+
+export async function requireBrand(request: Request, id: string, access: 'view' | 'edit' = 'edit'): Promise<{ actor: Actor; id: string; title: string; data: any }> {
+  const actor = await (access === 'view' ? requireSalesViewer : requireManager)(request);
   if (!z.string().uuid().safeParse(id).success) throw new HttpError(404, 'Brand not found');
   const { data, error } = await supabaseAdmin.from('user_scorecards').select('id, title, data').eq('id', id).maybeSingle();
   if (error) throw error;
@@ -33,7 +39,7 @@ export async function signAll(bucket: string, paths: string[]): Promise<Map<stri
 }
 
 export async function loadBrandPage(request: Request, brandId: string): Promise<BrandPageData> {
-  const { actor, id, title, data } = await requireBrand(request, brandId);
+  const { actor, id, title, data } = await requireBrand(request, brandId, 'view');
   const [profile, files, products, distributors, visits] = await Promise.all([
     supabaseAdmin.from('brand_profiles').select('about, story, mission, website').eq('scorecard_id', id).maybeSingle(),
     supabaseAdmin.from('brand_files').select('id, name, size_bytes, uploaded_by, created_at').eq('scorecard_id', id).order('created_at', { ascending: false }),
@@ -55,7 +61,7 @@ export async function loadBrandPage(request: Request, brandId: string): Promise<
   ]);
 
   return {
-    id, name: title, isAdmin, setupRequired,
+    id, name: title, isAdmin, canEdit: canManageAny(actor), setupRequired,
     scorecard: {
       id, title,
       data: { columns: data.columns ?? [], rows: (data.rows ?? []).map(({ subgrid: _stores, ...row }: any) => row) },

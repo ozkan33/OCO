@@ -23,6 +23,7 @@ export interface BrandPageData {
   visitCount: number;
   distributors: Distributor[];
   isAdmin: boolean;
+  canEdit: boolean;
   setupRequired: boolean;
 }
 

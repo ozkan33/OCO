@@ -36,6 +36,7 @@ export default function CategoryReviewsPage() {
   const [retailer, setRetailer] = useState('');
   const [showDone, setShowDone] = useState(false);
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
+  const [canEdit, setCanEdit] = useState(false);
   const [editing, setEditing] = useState<{ id: string | null; form: Form } | null>(null);
 
   const load = useCallback(async () => {
@@ -43,7 +44,7 @@ export default function CategoryReviewsPage() {
       const res = await fetch('/api/admin/category-reviews', { credentials: 'include' });
       const body = await res.json();
       if (!res.ok) { setProblem(body?.setupRequired ? 'setup' : 'failed'); setSaved([]); return; }
-      setSaved(body.reviews); setProblem(null);
+      setSaved(body.reviews); setCanEdit(body.canEdit); setProblem(null);
     } catch { setProblem('failed'); setSaved([]); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -77,12 +78,13 @@ export default function CategoryReviewsPage() {
     { key: 'reset', label: 'Awaiting reset', hint: 'Meeting done, reset pending' },
   ];
 
+  const rowHref = (row: { scorecardId: string; rowId: string }) => (canEdit ? `/admin/dashboard?scorecard=${row.scorecardId}&row=${row.rowId}` : `/admin/brands/${row.scorecardId}`);
   const open = (r: CategoryReview) => { const { id, row: _row, ...form } = r; setEditing({ id, form }); };
   const events = shown.flatMap(({ r }) => KINDS.filter(k => r[k]).map(kind => ({ kind, date: r[kind]!, r })));
   const eventBody = (e: (typeof events)[number]) => <><b className="font-semibold">{e.r.retailer}</b> {e.r.category}<span className="block opacity-75">{KIND[e.kind].label}</span></>;
   const eventProps = (e: (typeof events)[number]) => ({ title: `${KIND[e.kind].label}: ${e.r.retailer}, ${e.r.category}`, className: `block w-full rounded-md px-1.5 py-1 text-left text-[11px] leading-tight ${KIND[e.kind].className}` });
   const renderEvent = (e: (typeof events)[number]) => (e.r.row
-    ? <Link key={`${e.r.id}-${e.kind}`} href={`/admin/dashboard?scorecard=${e.r.row.scorecardId}&row=${e.r.row.rowId}`} {...eventProps(e)}>{eventBody(e)}</Link>
+    ? <Link key={`${e.r.id}-${e.kind}`} href={rowHref(e.r.row)} {...eventProps(e)}>{eventBody(e)}</Link>
     : <button key={`${e.r.id}-${e.kind}`} type="button" onClick={() => open(e.r)} {...eventProps(e)}>{eventBody(e)}</button>);
   const gridStart = startOfWeek(startOfMonth(month)), gridEnd = endOfWeek(endOfMonth(month));
   const days: Date[] = [];
@@ -94,7 +96,7 @@ export default function CategoryReviewsPage() {
       <AdminHeader />
       <main className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-8 sm:py-8">
         <PageHeader title="Category reviews" description="Submissions, meetings and store resets by retailer."
-          actions={problem ? undefined : <button type="button" onClick={() => setEditing({ id: null, form: { ...BLANK, retailer, scorecardIds: brand ? [brand] : [] } })} className={btn.primary}><FiPlus className="h-4 w-4" />New review</button>} />
+          actions={problem || !canEdit ? undefined : <button type="button" onClick={() => setEditing({ id: null, form: { ...BLANK, retailer, scorecardIds: brand ? [brand] : [] } })} className={btn.primary}><FiPlus className="h-4 w-4" />New review</button>} />
         {problem && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{problem === 'setup' ? "New reviews can't be saved yet. Their database table still has to be added. Dates from scorecards are shown below." : "Couldn't load saved reviews. Reload the page to try again."}</p>}
         {state === 'failed' && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">Couldn&apos;t load brands and scorecard dates. Reload the page to try again.</p>}
         {saved === null || state === 'loading' ? <div className="h-96 animate-pulse rounded-2xl bg-slate-100" /> : (
@@ -151,7 +153,7 @@ export default function CategoryReviewsPage() {
                     {shown.map(({ r, stage }) => (
                       <tr key={r.id} className="hover:bg-slate-50">
                         <td className="px-4 py-3"><span className="flex items-center gap-2.5 font-medium text-slate-900"><BrandAvatar name={r.retailer} size={32} />{r.retailer}</span></td>
-                        <td className="px-4 py-3">{r.row ? <Link href={`/admin/dashboard?scorecard=${r.row.scorecardId}&row=${r.row.rowId}`} className="font-medium text-blue-700 hover:underline">From the scorecard</Link> : <button type="button" onClick={() => open(r)} className="text-left font-medium text-blue-700 hover:underline">{r.category}</button>}</td>
+                        <td className="px-4 py-3">{r.row ? <Link href={rowHref(r.row)} className="font-medium text-blue-700 hover:underline">From the scorecard</Link> : <button type="button" onClick={() => open(r)} className="text-left font-medium text-blue-700 hover:underline">{r.category}</button>}</td>
                         <td className="whitespace-nowrap px-4 py-3 text-slate-700">{day(r.submission)}{r.submitted && <span className="block text-xs text-emerald-700">Submitted</span>}</td>
                         <td className="whitespace-nowrap px-4 py-3 text-slate-700">{day(r.meeting)}</td>
                         <td className="whitespace-nowrap px-4 py-3 text-slate-700">{day(r.reset)}</td>
@@ -166,19 +168,19 @@ export default function CategoryReviewsPage() {
           </>
         )}
       </main>
-      <Drawer open={!!editing} onClose={close} title={editing?.id ? 'Edit category review' : 'New category review'} width={520}>
-        {editing && <ReviewForm key={editing.id ?? 'new'} id={editing.id} initial={editing.form} brands={brands} chains={chains} onDone={() => { setEditing(null); load(); }} />}
+      <Drawer open={!!editing} onClose={close} title={!canEdit ? 'Category review' : editing?.id ? 'Edit category review' : 'New category review'} width={520}>
+        {editing && <ReviewForm key={editing.id ?? 'new'} id={editing.id} initial={editing.form} brands={brands} chains={chains} readOnly={!canEdit} onDone={() => { setEditing(null); load(); }} />}
       </Drawer>
     </div>
   );
 }
 
-function ReviewForm({ id, initial, brands, chains, onDone }: { id: string | null; initial: Form; brands: BrandOption[]; chains: string[]; onDone: () => void }) {
+function ReviewForm({ id, initial, brands, chains, readOnly, onDone }: { id: string | null; initial: Form; brands: BrandOption[]; chains: string[]; readOnly: boolean; onDone: () => void }) {
   const [form, setForm] = useState(initial);
   const set = (patch: Partial<Form>) => setForm(f => ({ ...f, ...patch }));
   const label = 'mb-1 block text-xs font-medium text-slate-500';
   return (
-    <RecordForm url="/api/admin/category-reviews" id={id} noun="review" body={form} onDone={onDone}>
+    <RecordForm url="/api/admin/category-reviews" id={id} noun="review" body={form} onDone={onDone} readOnly={readOnly}>
       <label className="block"><span className={label}>Retailer</span><input required list="review-chains" maxLength={200} value={form.retailer} onChange={e => set({ retailer: e.target.value })} className={FIELD} /></label>
       <datalist id="review-chains">{chains.map(c => <option key={c} value={c} />)}</datalist>
       <label className="block"><span className={label}>Category</span><input required maxLength={120} placeholder="Frozen appetizers" value={form.category} onChange={e => set({ category: e.target.value })} className={FIELD} /></label>

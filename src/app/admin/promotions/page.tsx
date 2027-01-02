@@ -27,6 +27,7 @@ export default function PromotionsPage() {
   const [brand, setBrand] = useState('');
   const [retailer, setRetailer] = useState('');
   const [weeks, setWeeks] = useState(WEEKS);
+  const [canEdit, setCanEdit] = useState(false);
   const [editing, setEditing] = useState<{ id: string | null; form: Form } | null>(null);
 
   const load = useCallback(async () => {
@@ -34,7 +35,7 @@ export default function PromotionsPage() {
       const res = await fetch('/api/admin/promotions', { credentials: 'include' });
       const body = await res.json();
       if (!res.ok) { setProblem(body?.setupRequired ? 'setup' : 'failed'); return; }
-      setPromos(body.promotions); setProblem(null);
+      setPromos(body.promotions); setCanEdit(body.canEdit); setProblem(null);
     } catch { setProblem('failed'); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -54,7 +55,7 @@ export default function PromotionsPage() {
       <AdminHeader />
       <main className="mx-auto max-w-[1100px] space-y-5 px-4 py-6 sm:px-8 sm:py-8">
         <PageHeader title="Promotions" description="What's running each week, by date or by brand."
-          actions={problem ? undefined : <button type="button" onClick={() => setEditing({ id: null, form: { ...BLANK, scorecardId: brand, retailer } })} className={btn.primary}><FiPlus className="h-4 w-4" />Add promotion</button>} />
+          actions={problem || !canEdit ? undefined : <button type="button" onClick={() => setEditing({ id: null, form: { ...BLANK, scorecardId: brand, retailer } })} className={btn.primary}><FiPlus className="h-4 w-4" />Add promotion</button>} />
         {problem ? <Card><EmptyState icon={<FiDollarSign className="h-5 w-5" />} title={problem === 'setup' ? "Promotions isn't switched on yet" : "Couldn't load promotions"} description={problem === 'setup' ? 'Its table still has to be added to the database.' : 'Reload the page to try again.'} /></Card>
           : !promos || state === 'loading' ? <div className="h-64 animate-pulse rounded-2xl bg-slate-100" /> : (
             <>
@@ -64,7 +65,7 @@ export default function PromotionsPage() {
                 <select aria-label="Retailer" value={retailer} onChange={e => setRetailer(e.target.value)} className={`${FIELD} sm:!w-44`}><option value="">All retailers</option>{retailers.map(r => <option key={r}>{r}</option>)}</select>
                 <select aria-label="Sort" value={sort} onChange={e => setSort(e.target.value as Sort)} className={`${FIELD} sm:ml-auto sm:!w-44`}><option value="date">Sort by date</option><option value="brand">Sort by brand</option></select>
               </div>
-              {list.length === 0 ? <Card><EmptyState icon={<FiDollarSign className="h-5 w-5" />} title={promos.length ? 'No promotions in these weeks' : 'No promotions yet'} description={promos.length ? 'Look further ahead, or change the filters.' : 'Add one and it will appear under each week it runs.'} /></Card>
+              {list.length === 0 ? <Card><EmptyState icon={<FiDollarSign className="h-5 w-5" />} title={promos.length ? 'No promotions in these weeks' : 'No promotions yet'} description={promos.length ? 'Look further ahead, or change the filters.' : canEdit ? 'Add one and it will appear under each week it runs.' : 'They will appear here under each week they run.'} /></Card>
                 : list.map(w => (
                   <section key={w.start} className="space-y-2">
                     <h2 className="flex items-baseline gap-2 text-sm font-semibold text-slate-900">{range(w.start, w.end)}{w.start === thisWeek && when === 'upcoming' && <span className="rounded-full bg-slate-900 px-2 py-0.5 text-xs font-medium text-white">This week</span>}</h2>
@@ -87,19 +88,19 @@ export default function PromotionsPage() {
             </>
           )}
       </main>
-      <Drawer open={!!editing} onClose={close} title={editing?.id ? 'Edit promotion' : 'Add promotion'} width={520}>
-        {editing && <PromoForm key={editing.id ?? 'new'} id={editing.id} initial={editing.form} brands={brands} chains={chains} onDone={() => { setEditing(null); load(); }} />}
+      <Drawer open={!!editing} onClose={close} title={!canEdit ? 'Promotion' : editing?.id ? 'Edit promotion' : 'Add promotion'} width={520}>
+        {editing && <PromoForm key={editing.id ?? 'new'} id={editing.id} initial={editing.form} brands={brands} chains={chains} readOnly={!canEdit} onDone={() => { setEditing(null); load(); }} />}
       </Drawer>
     </div>
   );
 }
 
-function PromoForm({ id, initial, brands, chains, onDone }: { id: string | null; initial: Form; brands: BrandOption[]; chains: string[]; onDone: () => void }) {
+function PromoForm({ id, initial, brands, chains, readOnly, onDone }: { id: string | null; initial: Form; brands: BrandOption[]; chains: string[]; readOnly: boolean; onDone: () => void }) {
   const [form, setForm] = useState(initial);
   const set = (patch: Partial<Form>) => setForm(f => ({ ...f, ...patch }));
   const label = 'mb-1 block text-xs font-medium text-slate-500';
   return (
-    <RecordForm url="/api/admin/promotions" id={id} noun="promotion" body={form} onDone={onDone}>
+    <RecordForm url="/api/admin/promotions" id={id} noun="promotion" body={form} onDone={onDone} readOnly={readOnly}>
       <label className="block"><span className={label}>Brand</span><select required value={form.scorecardId} onChange={e => set({ scorecardId: e.target.value })} className={FIELD}><option value="">Choose a brand</option>{brands.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
       <label className="block"><span className={label}>Retailer</span><input required list="promo-chains" maxLength={200} value={form.retailer} onChange={e => set({ retailer: e.target.value })} className={FIELD} /></label>
       <datalist id="promo-chains">{chains.map(c => <option key={c} value={c} />)}</datalist>

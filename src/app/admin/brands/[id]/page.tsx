@@ -44,13 +44,14 @@ export default function BrandPage() {
   const [data, setData] = useState<BrandPageData | null>(null);
   const [error, setError] = useState<'missing' | 'failed' | null>(null);
   const [role, setRole] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>('overview');
+  const [wantedTab, setTab] = useState<Tab>('overview');
   const [isPhone, setIsPhone] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [product, setProduct] = useState<ProductDraft | null>(null);
   const [showHidden, setShowHidden] = useState(false);
   const [open, setOpen] = useState<{ kind: 'retailer' | 'distributor'; key: string } | null>(null);
   const [photo, setPhoto] = useState<{ src: string; alt: string } | null>(null);
+  const tab = data?.canEdit ? wantedTab : 'overview';
   const flushRef = useRef<(() => Promise<void>) | null>(null);
 
   const load = useCallback(async () => {
@@ -100,7 +101,7 @@ export default function BrandPage() {
     );
   }
 
-  const { profile, isAdmin, setupRequired } = data;
+  const { profile, isAdmin, canEdit, setupRequired } = data;
   const hidden = data.products.filter(p => !p.active);
   const products = showHidden ? data.products : data.products.filter(p => p.active);
   const withoutDetails = items.filter(i => !data.products.some(p => p.columnKey === i.key));
@@ -124,7 +125,7 @@ export default function BrandPage() {
                 </p>
               )}
             </div>
-            <Segmented<Tab> value={tab} onChange={changeTab} options={[{ value: 'overview', label: 'Overview' }, { value: 'scorecard', label: 'Scorecard' }]} />
+            {canEdit && <Segmented<Tab> value={tab} onChange={changeTab} options={[{ value: 'overview', label: 'Overview' }, { value: 'scorecard', label: 'Scorecard' }]} />}
           </div>
         </div>
 
@@ -135,7 +136,7 @@ export default function BrandPage() {
           <>
             {setupRequired && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Brand info, attachments and product photos can&apos;t be saved yet. Their database tables still have to be added.</p>}
 
-            <Section title="About the brand" action={!setupRequired && <button type="button" onClick={() => setEditingProfile(true)} className={btn.secondary}><FiEdit2 className="h-4 w-4" />Edit</button>}>
+            <Section title="About the brand" action={canEdit && !setupRequired && <button type="button" onClick={() => setEditingProfile(true)} className={btn.secondary}><FiEdit2 className="h-4 w-4" />Edit</button>}>
               <Card className="p-5">
                 {hasProfile ? (
                   <div className="grid gap-6 lg:grid-cols-3">
@@ -147,7 +148,7 @@ export default function BrandPage() {
               </Card>
             </Section>
 
-            <BrandNews id={id} name={data.name} canPost={!setupRequired} />
+            <BrandNews id={id} name={data.name} canPost={canEdit && !setupRequired} />
 
             <Section title="Products" count={data.products.filter(p => p.active).length} action={(
               <div className="flex flex-wrap items-center gap-2">
@@ -170,7 +171,7 @@ export default function BrandPage() {
                           {!!p.tags?.length && <div className="flex flex-wrap gap-1">{p.tags.map(t => <span key={t} className="rounded-full bg-blue-50 px-2 py-0.5 text-xs text-blue-700">{t}</span>)}</div>}
                           {p.description && <p className="line-clamp-3 text-sm text-slate-600">{p.description}</p>}
                           <div className="mt-auto space-y-1.5 border-t border-slate-100 pt-3 text-sm">
-                            <p className="flex items-baseline justify-between"><span className="text-slate-500">SRP <b className="text-base font-semibold text-slate-900">{p.srp === null ? '–' : `$${p.srp.toFixed(2)}`}</b></span><span className="text-slate-500">{p.size}</span></p>
+                            <p className="flex items-baseline justify-between"><span className="text-slate-500">SRP {canEdit && !isAdmin ? <PriceCell product={p} onSaved={load} /> : <b className="text-base font-semibold text-slate-900">{p.srp === null ? '–' : `$${p.srp.toFixed(2)}`}</b>}</span><span className="text-slate-500">{p.size}</span></p>
                             <p className="flex items-center justify-between gap-2"><span className="truncate tabular-nums text-slate-500">UPC {p.upc ?? '–'}</span><span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${p.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{p.active ? 'Available' : 'Unavailable'}</span></p>
                             {(p.category || isAdmin) && <p className="flex min-h-[32px] items-center justify-between"><span className="text-slate-500">{p.category}</span>{isAdmin && <button type="button" onClick={() => editProduct(p)} aria-label={`Edit ${p.name}`} className={`${btn.ghost} -mr-2.5`}><FiEdit2 className="h-3.5 w-3.5" />Edit</button>}</p>}
                           </div>
@@ -225,10 +226,32 @@ export default function BrandPage() {
         {product && <ProductForm key={product.id ?? product.form.columnKey} draft={product} photoUrl={product.form.photoPath ? data.photoUrls[product.form.photoPath] : undefined} brands={[{ id, name: data.name, items }]} onDone={() => { setProduct(null); load(); }} />}
       </Drawer>
       <Drawer open={!!entry} onClose={closePlacement} title={entry?.name ?? ''} subtitle={entry && [`${data.name} at this ${open?.kind}`, entry.region].filter(Boolean).join(' · ')} width={520}>
-        {entry && open && <PlacementDrawer key={`${open.kind}-${entry.key}`} entry={entry} kind={open.kind} brandId={id} onChanged={load} />}
+        {entry && open && <PlacementDrawer key={`${open.kind}-${entry.key}`} entry={entry} kind={open.kind} brandId={id} canEdit={canEdit} onChanged={load} />}
       </Drawer>
       {photo && <PhotoLightbox src={photo.src} alt={photo.alt} onClose={() => setPhoto(null)} />}
     </div>
+  );
+}
+
+function PriceCell({ product, onSaved }: { product: Product; onSaved: () => void }) {
+  const shown = product.srp === null ? '' : product.srp.toFixed(2);
+  const [value, setValue] = useState(shown);
+  useEffect(() => { setValue(shown); }, [shown]);
+  const save = async () => {
+    const raw = value.replace(/[$,\s]/g, '');
+    const srp = raw ? Number(raw) : null;
+    if (srp === product.srp) { setValue(shown); return; }
+    if (srp !== null && (!Number.isFinite(srp) || srp < 0)) { toast.error('Enter the price as a number, like 4.99'); setValue(shown); return; }
+    try {
+      await sendJson(`/api/products/${product.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ srp }) });
+      toast.success('Retail price saved');
+      onSaved();
+    } catch (e) { toast.error((e as Error).message); setValue(shown); }
+  };
+  return (
+    <span className="text-base font-semibold text-slate-900">$<input aria-label={`Retail price of ${product.name}`} inputMode="decimal" maxLength={10} placeholder="–" value={value} onChange={e => setValue(e.target.value)} onBlur={save}
+      onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+      className="ml-0.5 h-9 w-20 rounded-lg border border-slate-200 bg-white px-2 text-base font-semibold focus:border-blue-400 focus:outline-none" /></span>
   );
 }
 
@@ -283,7 +306,7 @@ function Attachments({ data, onChanged }: { data: BrandPageData; onChanged: () =
   };
 
   return (
-    <Section title="Attachments" count={data.files.length} action={!data.setupRequired && (
+    <Section title="Attachments" count={data.files.length} action={data.canEdit && !data.setupRequired && (
       <>
         <input ref={input} type="file" multiple accept={FILE_TYPES.map(t => `.${t}`).join(',')} aria-label="Attach files" className="hidden" onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) upload(f); }} />
         <button type="button" disabled={uploading} onClick={() => input.current?.click()} className={btn.secondary}><FiUpload className="h-4 w-4" />{uploading ? 'Uploading…' : 'Add files'}</button>
@@ -304,7 +327,7 @@ function Attachments({ data, onChanged }: { data: BrandPageData; onChanged: () =
                 ) : (
                   <>
                     <a href={`${url}/${f.id}`} className={btn.ghost}><FiDownload className="h-4 w-4" />Download</a>
-                    <button type="button" aria-label={`Delete ${f.name}`} onClick={() => setConfirming(f.id)} className={btn.ghost}><FiTrash2 className="h-4 w-4" /></button>
+                    {data.canEdit && <button type="button" aria-label={`Delete ${f.name}`} onClick={() => setConfirming(f.id)} className={btn.ghost}><FiTrash2 className="h-4 w-4" /></button>}
                   </>
                 )}
               </li>

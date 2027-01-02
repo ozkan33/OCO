@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { format, parseISO } from 'date-fns';
 import { supabaseAdmin } from '../../../../../../../lib/supabaseAdmin';
-import { handleTaskRoute } from '../../../../../../../lib/tasks';
+import { canManageAny, handleTaskRoute } from '../../../../../../../lib/tasks';
 import { isMissing, requireBrand } from '../../../../../../../lib/brandPageServer';
 import { resolveAuthorInfo } from '../../../../../../../lib/commentAuthors';
 import { parseVisitComment } from '../../../../../../../lib/visitComments';
@@ -33,7 +33,8 @@ async function loadVersions(id: string, since: string) {
 
 export async function GET(request: Request, { params }: Ctx) {
   return handleTaskRoute(async () => {
-    const brand = await requireBrand(request, (await params).id);
+    const brand = await requireBrand(request, (await params).id, 'view');
+    const canDelete = canManageAny(brand.actor);
     const { id, title } = brand;
     const since = new Date(Date.now() - DAYS * 86400000).toISOString();
     const recent = (table: string, columns: string) =>
@@ -65,7 +66,7 @@ export async function GET(request: Request, { params }: Ctx) {
 
     const items: NewsItem[] = [
       ...scorecardNews(versions),
-      ...rows(updates).map((u): NewsItem => ({ id: u.id, kind: 'update', at: u.created_at, title: u.text, by: by(u.created_by), canDelete: true })),
+      ...rows(updates).map((u): NewsItem => ({ id: u.id, kind: 'update', at: u.created_at, title: u.text, by: by(u.created_by), canDelete })),
       ...realNotes.map((n): NewsItem => ({ id: n.id, kind: 'note', at: n.created_at, title: `Note on ${rowName.get(String(n.parent_row_id ?? n.row_id)) || 'a retailer'}`, detail: n.text, by: by(n.user_id) })),
       ...rows(files).map((f): NewsItem => ({ id: f.id, kind: 'file', at: f.created_at, title: `${f.name} attached`, by: by(f.uploaded_by) })),
       ...rows(products).map((p): NewsItem => ({ id: p.id, kind: 'product', at: p.created_at, title: `Product added: ${[p.name, p.size].filter(Boolean).join(', ')}` })),

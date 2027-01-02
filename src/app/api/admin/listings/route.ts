@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { supabaseAdmin } from '../../../../../lib/supabaseAdmin';
-import { handleTaskRoute } from '../../../../../lib/tasks';
+import { canManageAny, handleTaskRoute } from '../../../../../lib/tasks';
 import { Role } from '../../../../../lib/rbac';
-import { isMissing, requireBrand, requireManager, signAll } from '../../../../../lib/brandPageServer';
+import { isMissing, requireBrand, requireSalesViewer, signAll } from '../../../../../lib/brandPageServer';
 import { loadProducts } from '../../../../../lib/products';
 import { BRAND_BUCKET } from '../../../../../lib/brandPage';
 import { buildListings, type ListingCode } from '../../../../../lib/sales';
@@ -22,7 +22,7 @@ async function loadCodes(): Promise<{ codes: ListingCode[]; missing: boolean }> 
 
 export async function GET(request: Request) {
   return handleTaskRoute(async () => {
-    const actor = await requireManager(request);
+    const actor = await requireSalesViewer(request);
     const [scorecards, distributors, products, { codes, missing }] = await Promise.all([
       supabaseAdmin.from('user_scorecards').select('id, title, data'),
       supabaseAdmin.from('distributors').select('id, name, region, head_office').limit(1000),
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       // Costs are for admins only.
       listings: isAdmin ? listings : listings.map(l => ({ ...l, cost: null })),
-      photoUrls: Object.fromEntries(photos), isAdmin, setupRequired: missing,
+      photoUrls: Object.fromEntries(photos), isAdmin, canEdit: canManageAny(actor), setupRequired: missing,
     });
   });
 }

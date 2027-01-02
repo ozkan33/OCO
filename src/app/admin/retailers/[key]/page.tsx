@@ -14,9 +14,6 @@ import { STATUS_COLOR } from '../../../../../lib/chainKey';
 
 type Tab = 'listings' | 'notes' | 'reviews' | 'visits' | 'stores';
 
-const rowHref = (scorecardId: string, rowId: string) =>
-  `/admin/dashboard?scorecard=${encodeURIComponent(scorecardId)}&row=${encodeURIComponent(rowId)}`;
-
 function reviewDate(raw: string): Date | null {
   const d = new Date(raw);
   return isNaN(d.getTime()) ? null : d;
@@ -33,7 +30,7 @@ function Fact({ label, values }: { label: string; values: string[] }) {
 
 export default function RetailerPage() {
   const { key } = useParams<{ key: string }>();
-  const [hub, setHub] = useState<RetailerHub | null>(null);
+  const [hub, setHub] = useState<(RetailerHub & { canEdit: boolean }) | null>(null);
   const [error, setError] = useState<'missing' | 'failed' | null>(null);
   const [tab, setTab] = useState<Tab>('listings');
   const [brand, setBrand] = useState('');
@@ -99,6 +96,9 @@ export default function RetailerPage() {
     );
   }
 
+  const rowHref = (scorecardId: string, rowId: string) => (hub.canEdit
+    ? `/admin/dashboard?scorecard=${encodeURIComponent(scorecardId)}&row=${encodeURIComponent(rowId)}`
+    : `/admin/brands/${encodeURIComponent(scorecardId)}`);
   const inBrand = (b: string) => !brand || b === brand;
   const listings = hub.listings.filter(l => inBrand(l.brand));
   const notes = hub.notes.filter(n => inBrand(n.brand));
@@ -189,7 +189,7 @@ export default function RetailerPage() {
 
         {tab === 'notes' && (
           <div className="grid items-start gap-4 lg:grid-cols-3">
-            <Card className="p-5 lg:order-2">
+            {hub.canEdit && <Card className="p-5 lg:order-2">
               <h2 className="text-sm font-semibold text-slate-900">Add a note</h2>
               <p className="mt-0.5 text-xs text-slate-500">Saved to the brand&apos;s scorecard. That brand&apos;s client login can read it.</p>
               <select aria-label="Brand for this note" value={draftBrand} onChange={e => setDraftBrand(e.target.value)} className="mt-3 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm">
@@ -198,8 +198,8 @@ export default function RetailerPage() {
               </select>
               <textarea aria-label="Note" value={draft} onChange={e => setDraft(e.target.value)} rows={4} maxLength={5000} className="mt-2 w-full rounded-xl border border-slate-200 p-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
               <button type="button" onClick={postNote} disabled={posting || !draftBrand || !draft.trim()} className={`${btn.primary} mt-2 w-full justify-center`}>{posting ? 'Adding…' : 'Add note'}</button>
-            </Card>
-            <Card className="lg:col-span-2">
+            </Card>}
+            <Card className={hub.canEdit ? 'lg:col-span-2' : 'lg:col-span-3'}>
               {notes.length === 0 ? <EmptyState icon={<FiMessageSquare className="h-5 w-5" />} title="No notes yet" description="Notes left on this chain's scorecard rows appear here." /> : (
                 <ul className="divide-y divide-slate-100">
                   {notes.map(n => (
