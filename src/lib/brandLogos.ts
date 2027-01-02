@@ -1,3 +1,5 @@
+import { containsWords } from './namedIcons';
+
 // Shared brand catalogue — name → website URL → bundled favicon path.
 // Brand favicons live in /public/logos/ and were pulled from each brand's
 // website (same approach as /public/favicons/ for retailer favicons). This
@@ -88,10 +90,10 @@ export function findBrandLogo(name: string | null | undefined): string | null {
   const alias = BRANDS.find(b => loose(b.name) === targetLoose);
   if (alias) return brandFaviconForUrl(alias.url);
 
-  // Substring match, either direction
+  // Whole-word match, either direction
   const partial = BRANDS.find(b => {
-    const n = normalize(b.name);
-    return n && (n.includes(target) || target.includes(n));
+    const n = loose(b.name);
+    return n && containsWords(n, targetLoose);
   });
   return partial ? brandFaviconForUrl(partial.url) : null;
 }

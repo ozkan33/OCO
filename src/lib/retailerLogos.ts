@@ -1,3 +1,5 @@
+import { containsWords } from './namedIcons';
+
 // Shared retailer catalogue — name → optional url → static favicon path.
 // Originally lived only inside src/app/page.tsx; extracted so the admin UI can
 // also show retailer logos (comment drawers, etc.). Keep this in sync with the
@@ -115,7 +117,7 @@ export function findRetailerByName(name: string | null | undefined): Retailer | 
   if (alias) return alias;
   const partial = RETAILERS.find(r => {
     const n = loose(r.name);
-    return n && (n.includes(targetLoose) || targetLoose.includes(n));
+    return n && containsWords(n, targetLoose);
   });
   return partial ?? null;
 }
