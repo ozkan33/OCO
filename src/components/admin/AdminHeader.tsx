@@ -79,6 +79,7 @@ export default function AdminHeader({ rightContent }: AdminHeaderProps) {
   const displayName = cleanName ? cleanName.charAt(0).toUpperCase() + cleanName.slice(1) : '';
   const initial = displayName.charAt(0).toUpperCase() || '·';
   const roleLabel = role ? ROLE_LABELS[role as Role] ?? 'Admin' : '';
+  const isFsr = role === 'FIELD_SALES_REP';
   const title = Object.entries(PAGE_TITLES).find(([href]) => pathname.startsWith(href))?.[1] ?? '';
 
   // Pages other than the dashboard don't pass a bell; give them one that
@@ -98,6 +99,9 @@ export default function AdminHeader({ rightContent }: AdminHeaderProps) {
           </Link>
           <div className="min-w-0 flex-1 sm:flex-none">
             <p className="truncate text-[15px] font-semibold tracking-tight text-slate-900">{title}</p>
+            {isFsr && displayName && (
+              <p className="truncate text-xs leading-tight text-slate-500 sm:hidden">{displayName}</p>
+            )}
           </div>
 
           <button
@@ -171,6 +175,16 @@ export default function AdminHeader({ rightContent }: AdminHeaderProps) {
                 </div>
               )}
             </div>
+            {isFsr && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl px-2 text-sm font-medium text-slate-600 transition-colors hover:bg-red-50 hover:text-red-700"
+              >
+                <FiLogOut className="hidden h-4 w-4 sm:block" />
+                Sign out
+              </button>
+            )}
           </div>
         </div>
       </header>
